@@ -1,13 +1,13 @@
 import { devices, expect, type Page, test } from "@playwright/test";
 import { signUpAndConfirm } from "./helpers/auth";
 import { uniqueEmail } from "./helpers/mailpit";
-import { addVehicle } from "./helpers/vehicles";
+import { addVehicle, highlightCard, vehicleTab } from "./helpers/vehicles";
 
 async function newVehicleServices(page: Page, km = "1000") {
   await signUpAndConfirm(page, uniqueEmail("servicios"));
   await addVehicle(page, { alias: "Carro", km });
   await expect(page.getByRole("heading", { name: "Carro", exact: true })).toBeVisible();
-  await page.getByRole("link", { name: "Servicios" }).click();
+  await vehicleTab(page, "Servicios").click();
   await expect(page.getByRole("heading", { name: "Servicios de Carro" })).toBeVisible();
 }
 
@@ -36,8 +36,9 @@ test("register a mechanical service; it also becomes an odometer reading", async
   await expect(item).toContainText("$ 150.000");
   await expect(item).toContainText("Taller Central");
 
-  await page.getByRole("link", { name: "← Carro" }).click();
-  await expect(page.getByText("1.500 km (", { exact: false })).toBeVisible();
+  await vehicleTab(page, "Resumen").click();
+  await expect(highlightCard(page, "Kilometraje")).toContainText("1.500 km");
+  await vehicleTab(page, "Lecturas").click();
   await expect(page.getByRole("region", { name: "Historial de lecturas" })).toContainText("De un servicio");
 });
 
@@ -91,8 +92,8 @@ test("void a service with a reason; its reading leaves the calculations", async 
   await expect(item).toContainText("Anulado: Registro equivocado");
   await expect(item.getByRole("button", { name: /Anular/ })).toHaveCount(0);
 
-  await page.getByRole("link", { name: "← Carro" }).click();
-  await expect(page.getByText("1.000 km (", { exact: false })).toBeVisible();
+  await vehicleTab(page, "Resumen").click();
+  await expect(highlightCard(page, "Kilometraje")).toContainText("1.000 km");
 });
 
 test("approximate data is labeled in the history", async ({ page }) => {

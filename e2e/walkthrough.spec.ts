@@ -1,6 +1,7 @@
 import { expect, type Page, test } from "@playwright/test";
 import { PASSWORD } from "./helpers/auth";
 import { latestAuthLinkPath, uniqueEmail } from "./helpers/mailpit";
+import { highlightCard, vehicleTab } from "./helpers/vehicles";
 
 /**
  * Guided walkthrough of the whole app, one step per screen, with a screenshot per step in
@@ -52,15 +53,20 @@ test("walkthrough: sign up → vehicle → readings → rules → services → a
     await page.getByRole("button", { name: "Agregar vehículo" }).click();
     await expect(page.getByRole("heading", { name: "Carro de la casa" })).toBeVisible();
     await expect(page.getByText("ABC123")).toBeVisible();
+    await expect(highlightCard(page, "Kilometraje")).toContainText("45.000 km");
+    await expect(vehicleTab(page, "Resumen")).toHaveAttribute("aria-current", "page");
     await shot(page, "vehiculo-detalle");
   });
 
-  await test.step("5. Add a newer odometer reading", async () => {
+  await test.step("5. Add a newer odometer reading (Lecturas tab)", async () => {
+    await vehicleTab(page, "Lecturas").click();
     const form = page.getByRole("form", { name: "Agregar lectura" });
     await form.getByLabel("Kilometraje").fill("45500");
     await form.getByRole("button", { name: "Guardar lectura" }).click();
     await expect(page.getByText("Lectura guardada.")).toBeVisible();
-    await expect(page.getByText("45.500 km (", { exact: false })).toBeVisible();
+    await expect(
+      page.getByRole("region", { name: "Historial de lecturas" }).getByText("45.500 km", { exact: true }),
+    ).toBeVisible();
     await shot(page, "lectura-agregada");
   });
 
@@ -95,8 +101,7 @@ test("walkthrough: sign up → vehicle → readings → rules → services → a
   });
 
   await test.step("8. Register services: oil change and SOAT", async () => {
-    await page.getByRole("link", { name: "← Carro de la casa" }).click();
-    await page.getByRole("link", { name: "Servicios" }).click();
+    await vehicleTab(page, "Servicios").click();
     const form = page.getByRole("form", { name: "Registrar servicio" });
     await form.getByLabel("Mantenimiento").selectOption({ label: "Cambio de aceite" });
     await form.getByLabel("Kilometraje", { exact: true }).fill("45.600");
@@ -112,7 +117,11 @@ test("walkthrough: sign up → vehicle → readings → rules → services → a
   });
 
   await test.step("8b. Upcoming maintenances: vehicle page and dashboard summary", async () => {
-    await page.getByRole("link", { name: "← Carro de la casa" }).click();
+    await vehicleTab(page, "Resumen").click();
+    await expect(highlightCard(page, "Estado")).toContainText("Al día");
+    await expect(highlightCard(page, "Estado")).toContainText("2 mantenimientos en seguimiento");
+    await expect(highlightCard(page, "Lo próximo")).toContainText("Cambio de aceite");
+    await shot(page, "resumen-vehiculo", { fullPage: false });
     const due = page.getByRole("region", { name: "Próximos mantenimientos" });
     await expect(due.getByRole("heading", { name: "Cambio de aceite" })).toBeVisible();
     await expect(due).toContainText("Faltan 5.000 km");
@@ -139,7 +148,7 @@ test("walkthrough: sign up → vehicle → readings → rules → services → a
   });
 
   await test.step("10. Archive the vehicle and see it in archived", async () => {
-    await page.getByRole("link", { name: "← Carro de la casa" }).click();
+    await vehicleTab(page, "Resumen").click();
     await page.getByRole("button", { name: "Archivar" }).click();
     await expect(page).toHaveURL(/\/panel$/);
     await page.getByRole("link", { name: "Ver vehículos archivados" }).click();

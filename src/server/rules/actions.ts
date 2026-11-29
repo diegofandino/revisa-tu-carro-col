@@ -19,7 +19,7 @@ import {
   updateRuleIntervals,
 } from "@/server/repositories/rules";
 import { getVehicle } from "@/server/repositories/vehicles";
-import { rulesPath } from "@/server/vehicles/paths";
+import { rulesPath, vehiclePath } from "@/server/vehicles/paths";
 
 const INVALID_FIELDS = "Revisa los campos marcados.";
 const RULE_NOT_FOUND = "No encontramos esa regla.";
@@ -34,6 +34,7 @@ async function requireUser() {
 
 function refresh(vehicleId: string) {
   revalidatePath(rulesPath(vehicleId));
+  revalidatePath(vehiclePath(vehicleId));
   revalidatePath(ROUTES.dashboard);
 }
 

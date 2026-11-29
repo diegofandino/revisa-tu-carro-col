@@ -1,5 +1,6 @@
 import "server-only";
 import { notFound, redirect } from "next/navigation";
+import { cache } from "react";
 import { ROUTES } from "@/constants/routes";
 import { createClient } from "@/lib/supabase/server";
 import { uuidSchema } from "@/lib/validation/vehicle";
@@ -16,11 +17,15 @@ export async function loadDashboardContext() {
   return { user, supabase, account };
 }
 
-/** A vehicle of the current account, or 404 (also for malformed ids and other accounts' vehicles). */
-export async function loadVehicleOr404(id: string) {
+/**
+ * A vehicle of the current account, or 404 (also for malformed ids and other accounts' vehicles).
+ * Memoized per request (React `cache`): the vehicle layout and its page share one query. Every page
+ * still calls it, so authorization never depends on the layout.
+ */
+export const loadVehicleOr404 = cache(async (id: string) => {
   if (!uuidSchema.safeParse(id).success) notFound();
   const { supabase } = await loadDashboardContext();
   const vehicle = await getVehicle(supabase, id);
   if (!vehicle) notFound();
   return vehicle;
-}
+});

@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { AddRuleForm } from "@/components/rules/add-rule-form";
 import { EditRuleDialog } from "@/components/rules/edit-rule-dialog";
 import { ArchiveButton } from "@/components/vehicles/archive-button";
@@ -8,7 +7,6 @@ import { formatInterval } from "@/lib/format";
 import { listCurrentRules, listMaintenanceTypes } from "@/server/repositories/rules";
 import { archiveRuleAction, createRuleAction, updateRuleAction } from "@/server/rules/actions";
 import { loadDashboardContext, loadVehicleOr404 } from "@/server/vehicles/load";
-import { vehiclePath } from "@/server/vehicles/paths";
 
 export const metadata: Metadata = { title: `Mantenimientos | ${APP_NAME}` };
 
@@ -26,9 +24,6 @@ export default async function RulesPage({ params }: PageProps<"/panel/vehiculos/
 
   return (
     <>
-      <p className="auth-links">
-        <Link href={vehiclePath(vehicle.id)}>← {vehicle.alias}</Link>
-      </p>
       <h1 className="panel-title">Mantenimientos de {vehicle.alias}</h1>
       <p className="panel-lead">
         Configura cada cuánto toca cada mantenimiento. Solo hay una regla vigente por mantenimiento; los servicios que

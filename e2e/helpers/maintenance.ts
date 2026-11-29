@@ -1,4 +1,5 @@
 import { expect, type Page } from "@playwright/test";
+import { vehicleTab } from "./vehicles";
 
 /** Calendar date in Bogota, `days` from today (negative = past), as YYYY-MM-DD. */
 export function bogotaDate(days = 0): string {
@@ -8,9 +9,9 @@ export function bogotaDate(days = 0): string {
   return d.toISOString().slice(0, 10);
 }
 
-/** Adds a rule from the vehicle page; returns to the vehicle page. */
-export async function addRule(page: Page, vehicleAlias: string, type: string, km?: string, months?: string) {
-  await page.getByRole("link", { name: "Mantenimientos", exact: true }).click();
+/** Adds a rule in the Mantenimientos tab; returns to the Resumen tab. */
+export async function addRule(page: Page, type: string, km?: string, months?: string) {
+  await vehicleTab(page, "Mantenimientos").click();
   const form = page.getByRole("form", { name: "Agregar mantenimiento" });
   await form.getByLabel("Mantenimiento").selectOption({ label: type });
   if (km) await form.getByLabel("Cada cuántos km").fill(km);
@@ -19,16 +20,12 @@ export async function addRule(page: Page, vehicleAlias: string, type: string, km
   await expect(
     page.getByRole("region", { name: "Reglas vigentes" }).getByText(type, { exact: true }).first(),
   ).toBeVisible();
-  await page.getByRole("link", { name: `← ${vehicleAlias}` }).click();
+  await vehicleTab(page, "Resumen").click();
 }
 
-/** Registers a service from the vehicle page; returns to the vehicle page. */
-export async function addService(
-  page: Page,
-  vehicleAlias: string,
-  s: { type: string; date: string; km?: string; expiresOn?: string },
-) {
-  await page.getByRole("link", { name: "Servicios", exact: true }).click();
+/** Registers a service in the Servicios tab; returns to the Resumen tab. */
+export async function addService(page: Page, s: { type: string; date: string; km?: string; expiresOn?: string }) {
+  await vehicleTab(page, "Servicios").click();
   const form = page.getByRole("form", { name: "Registrar servicio" });
   await form.getByLabel("Mantenimiento").selectOption({ label: s.type });
   await form.getByLabel(/^Fecha (del servicio|de expedición)/).fill(s.date);
@@ -36,7 +33,7 @@ export async function addService(
   if (s.expiresOn) await form.getByLabel("Fecha de vencimiento").fill(s.expiresOn);
   await form.getByRole("button", { name: "Registrar servicio" }).click();
   await expect(page.getByText(`Servicio registrado: ${s.type}.`)).toBeVisible();
-  await page.getByRole("link", { name: `← ${vehicleAlias}` }).click();
+  await vehicleTab(page, "Resumen").click();
 }
 
 /** One maintenance of the "Próximos mantenimientos" section on the vehicle page. */

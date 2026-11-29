@@ -421,21 +421,6 @@
     }
   }
 
-  .data-list {
-    display: grid;
-    gap: 0.75rem;
-    margin-block-end: 1.5rem;
-
-    & dt {
-      color: var(--fg-muted);
-      font-size: 0.875rem;
-    }
-
-    & dd {
-      font-weight: 600;
-    }
-  }
-
   .panel-actions {
     display: flex;
     flex-wrap: wrap;
@@ -570,13 +555,6 @@
 }
 
 @layer components {
-  .section-links {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.75rem;
-    margin-block-end: 1.5rem;
-  }
-
   .stack-section {
     display: flex;
     flex-direction: column;
@@ -623,11 +601,11 @@
   }
 
   /* Rows of actions: each button takes an equal share of the width; one alone takes all of it. */
-  :is(.panel-actions, .section-links, .home-actions) > * {
+  :is(.panel-actions, .home-actions) > * {
     flex: 1 1 8rem;
   }
 
-  :is(.panel-actions, .section-links, .home-actions) :is(.btn-primary, .btn-secondary, .btn-danger, .btn-small, a) {
+  :is(.panel-actions, .home-actions) :is(.btn-primary, .btn-secondary, .btn-danger, .btn-small, a) {
     justify-content: center;
     inline-size: 100%;
   }
@@ -787,5 +765,242 @@
     .due-item > .btn-link {
       inline-size: 100%;
     }
+  }
+}
+
+@layer components {
+  /* Vehicle sections (task 010d): bottom bar on phones, a row under the back link on wider screens. */
+  :root {
+    --tabbar-size: 3.5rem;
+  }
+
+  .vehicle-tabs ul {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 0.25rem;
+  }
+
+  .vehicle-tabs a {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 0.125rem;
+    inline-size: 100%;
+    min-block-size: 3rem;
+    padding: 0.375rem 0.125rem;
+    border-block-start: 3px solid transparent;
+    font-size: 0.6875rem;
+    font-weight: 600;
+    line-height: 1.2;
+    text-align: center;
+    color: var(--fg-muted);
+    text-decoration: none;
+    overflow-wrap: normal;
+
+    /* Current section: color plus a bar and a filled icon (never color alone, WCAG 1.4.1). */
+    &[aria-current="page"] {
+      color: var(--accent);
+      border-color: var(--accent);
+
+      & svg path {
+        fill: color-mix(in srgb, currentColor 22%, transparent);
+      }
+    }
+  }
+
+  @media (forced-colors: active) {
+    .vehicle-tabs a[aria-current="page"] {
+      border-color: Highlight;
+    }
+  }
+
+  @media (width < 40rem) {
+    .vehicle-tabs {
+      position: fixed;
+      inset-inline: 0;
+      inset-block-end: 0;
+      z-index: 10;
+      background-color: var(--surface-raised);
+      border-block-start: 1px solid var(--border);
+      padding-inline: max(0.25rem, env(safe-area-inset-left, 0px)) max(0.25rem, env(safe-area-inset-right, 0px));
+      padding-block-end: env(safe-area-inset-bottom, 0px);
+    }
+
+    /* The last content stays above the bar; focused fields scroll clear of it (WCAG 2.4.11). */
+    .vehicle-frame {
+      padding-block-end: calc(var(--tabbar-size) + 1rem);
+    }
+
+    html:has(.vehicle-tabs) {
+      scroll-padding-block-end: calc(var(--tabbar-size) + env(safe-area-inset-bottom, 0px));
+    }
+
+    /* While typing, the iOS keyboard would push the bar over the form: hide it. */
+    body:has(
+        :is(input:not([type="checkbox"], [type="radio"], [type="submit"], [type="button"]), select, textarea):focus
+      )
+      .vehicle-tabs {
+      display: none;
+    }
+  }
+
+  @media (width >= 40rem) {
+    .vehicle-tabs {
+      margin-block: 0.75rem 1.5rem;
+      border-block-end: 1px solid var(--border);
+
+      & ul {
+        max-inline-size: 40rem;
+      }
+
+      & a {
+        flex-direction: row;
+        gap: 0.375rem;
+        font-size: 0.9375rem;
+        border-block-start: 0;
+        border-block-end: 3px solid transparent;
+      }
+
+      & a[aria-current="page"] {
+        border-color: var(--accent);
+      }
+    }
+  }
+
+  /* Resumen: large vehicle hero. */
+  .vehicle-hero {
+    display: grid;
+    justify-items: center;
+    gap: 0.25rem;
+    margin-block: 0.75rem 1rem;
+    padding: 1rem;
+    border: 1px solid var(--border);
+    border-radius: 1rem;
+    background-color: color-mix(in srgb, var(--accent) 10%, var(--surface-raised));
+    text-align: center;
+
+    & .notice {
+      margin-block: 0.5rem 0;
+    }
+  }
+
+  .vehicle-hero-art {
+    inline-size: min(55%, 13rem);
+    block-size: auto;
+    color: var(--accent);
+
+    /* Wheels in front of the body line. */
+    & circle {
+      fill: var(--surface-raised);
+    }
+  }
+
+  .vehicle-hero-art-body {
+    fill: color-mix(in srgb, currentColor 20%, transparent);
+  }
+
+  .vehicle-hero-title {
+    font-size: 1.75rem;
+    font-weight: 800;
+    line-height: 1.2;
+  }
+
+  /* Colombian plate look: black on yellow in both schemes (≥ 4.5:1). */
+  .vehicle-plate {
+    margin-block-start: 0.25rem;
+    padding: 0.125rem 0.75rem;
+    border: 2px solid #111827;
+    border-radius: 0.375rem;
+    background-color: #facc15;
+    color: #111827;
+    font-weight: 800;
+    letter-spacing: 0.08em;
+  }
+
+  /* Resumen: highlight cards; the grid adapts to its own width, not the viewport. */
+  .highlights {
+    container: highlights / inline-size;
+  }
+
+  .highlight-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.75rem;
+
+    & > li {
+      display: flex;
+    }
+
+    & > li[data-wide] {
+      grid-column: 1 / -1;
+    }
+  }
+
+  @container highlights (inline-size >= 36rem) {
+    .highlight-grid {
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+  }
+
+  .highlight-card {
+    position: relative;
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.25rem;
+    padding: 0.875rem;
+    border: 1px solid var(--border);
+    border-block-start: 0.25rem solid var(--due-color, var(--border));
+    border-radius: 0.75rem;
+    background-color: var(--surface-raised);
+
+    /* Stretched link: the whole card is the target; focus and hover are drawn on the card. */
+    & .card-link {
+      color: inherit;
+      text-decoration: none;
+
+      &::after {
+        content: "";
+        position: absolute;
+        inset: 0;
+        border-radius: inherit;
+      }
+
+      &:focus-visible {
+        outline: none;
+      }
+    }
+
+    &:has(.card-link:focus-visible) {
+      outline: 3px solid var(--accent);
+      outline-offset: 3px;
+    }
+  }
+
+  @media (hover: hover) {
+    .highlight-card:has(.card-link:hover) {
+      background-color: color-mix(in srgb, var(--accent) 6%, var(--surface-raised));
+    }
+  }
+
+  .highlight-card-title {
+    font-size: 0.8125rem;
+    font-weight: 600;
+    color: var(--fg-muted);
+  }
+
+  .highlight-card-value {
+    font-size: 1.125rem;
+    font-weight: 700;
+    line-height: 1.3;
+  }
+
+  .highlight-card-cta {
+    color: var(--accent);
+    font-weight: 600;
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
   }
 }

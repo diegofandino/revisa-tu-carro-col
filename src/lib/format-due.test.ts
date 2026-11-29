@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import type { RuleEvaluation } from "@/domain/maintenance/types";
-import { averageLine, dueEstimate, dueHeadline, dueLimit, statusLabel, summaryLine } from "./format-due";
+import { averageLine, dueEstimate, dueHeadline, dueLimit, statusLabel, summaryLine, usageShort } from "./format-due";
 
 const base: RuleEvaluation = {
   status: "ok",
@@ -166,6 +166,18 @@ describe("averageLine", () => {
     { name: "under 1 km/day", avg: 0.4, expected: "Usas menos de 1 km/día según tus lecturas" },
   ])("$name", ({ avg, expected }) => {
     expect(averageLine(avg)).toBe(expected);
+  });
+});
+
+describe("usageShort", () => {
+  it.each([
+    { name: "no estimate", avg: null, expected: null },
+    { name: "rounded", avg: 49.6, expected: "~50 km/día" },
+    { name: "thousands", avg: 1234.4, expected: "~1.234 km/día" },
+    { name: "under 1 km/day", avg: 0.4, expected: "< 1 km/día" },
+    { name: "exactly 1", avg: 1, expected: "~1 km/día" },
+  ])("$name", ({ avg, expected }) => {
+    expect(usageShort(avg)).toBe(expected);
   });
 });
 

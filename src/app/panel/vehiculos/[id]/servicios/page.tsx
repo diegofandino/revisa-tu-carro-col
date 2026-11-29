@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { AddServiceForm } from "@/components/services/add-service-form";
 import { ServicesHistory } from "@/components/services/services-history";
 import { APP_NAME } from "@/constants/app";
@@ -10,7 +9,6 @@ import { listMaintenanceTypes } from "@/server/repositories/rules";
 import { listServices } from "@/server/repositories/services";
 import { createServiceAction, voidServiceAction } from "@/server/services/actions";
 import { loadDashboardContext, loadVehicleOr404 } from "@/server/vehicles/load";
-import { vehiclePath } from "@/server/vehicles/paths";
 
 export const metadata: Metadata = { title: `Servicios | ${APP_NAME}` };
 
@@ -31,9 +29,6 @@ export default async function ServicesPage({ params, searchParams }: PageProps<"
 
   return (
     <>
-      <p className="auth-links">
-        <Link href={vehiclePath(vehicle.id)}>← {vehicle.alias}</Link>
-      </p>
       <h1 className="panel-title">Servicios de {vehicle.alias}</h1>
       <p className="panel-lead">
         Registra cada mantenimiento que le hagas. Los servicios no se editan: si te equivocas, anúlalo y regístralo de
