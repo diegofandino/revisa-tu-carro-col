@@ -12,7 +12,7 @@ import { getCurrentUser } from "@/server/auth/session";
 import { dbErrorMessage, NOT_FOUND_MESSAGE, READING_NOT_FOUND_MESSAGE } from "@/server/db-errors";
 import { type FormState, formValues } from "@/server/forms/form-state";
 import { addReading, correctReading, deleteReading } from "@/server/repositories/readings";
-import { vehiclePath } from "@/server/vehicles/paths";
+import { readingsPath, vehiclePath } from "@/server/vehicles/paths";
 
 const INVALID_FIELDS = "Revisa los campos marcados.";
 
@@ -44,6 +44,7 @@ export async function addReadingAction(vehicleId: string, _prev: FormState, form
   }
 
   revalidatePath(vehiclePath(vehicleId));
+  revalidatePath(readingsPath(vehicleId));
   revalidatePath(ROUTES.dashboard);
   return { status: "success", message: "Lectura guardada." };
 }
@@ -75,6 +76,7 @@ export async function changeReadingAction(vehicleId: string, _prev: FormState, f
   if (!result.value) return { status: "error", message: READING_NOT_FOUND_MESSAGE, values };
 
   revalidatePath(vehiclePath(vehicleId));
+  revalidatePath(readingsPath(vehicleId));
   revalidatePath(ROUTES.dashboard);
   return { status: "success", message: isDelete ? "Lectura eliminada." : "Lectura corregida." };
 }

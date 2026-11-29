@@ -69,6 +69,13 @@ export function averageLine(avgKmPerDay: number | null): string {
   return `Usas ~${avgFormatter.format(Math.round(avgKmPerDay))} km/día según tus lecturas`;
 }
 
+/** Short value for the "Uso promedio" card: "~50 km/día", "< 1 km/día", or null without an estimate. */
+export function usageShort(avgKmPerDay: number | null): string | null {
+  if (avgKmPerDay === null) return null;
+  if (avgKmPerDay < 1) return "< 1 km/día";
+  return `~${avgFormatter.format(Math.round(avgKmPerDay))} km/día`;
+}
+
 /** "2 vencidos · 1 próximo", "Todo al día", or null when there is nothing to summarize. */
 export function summaryLine(counts: StatusCounts): string | null {
   const parts = [

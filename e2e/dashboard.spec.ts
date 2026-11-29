@@ -2,15 +2,20 @@ import { devices, expect, test } from "@playwright/test";
 import { signUpAndConfirm } from "./helpers/auth";
 import { uniqueEmail } from "./helpers/mailpit";
 import { addRule, addService, bogotaDate, dueItem } from "./helpers/maintenance";
-import { addVehicle } from "./helpers/vehicles";
+import { addVehicle, vehicleTab } from "./helpers/vehicles";
 
 // Upcoming maintenances (task 010). Dates are relative to today in Bogota.
 
 test("without rules the vehicle page asks to configure maintenances", async ({ page }) => {
   await signUpAndConfirm(page, uniqueEmail("tablero-vacio"));
   await addVehicle(page, { alias: "Carro", km: "1000" });
-  const section = page.getByRole("region", { name: "Próximos mantenimientos" });
-  await section.getByRole("link", { name: "Configura sus mantenimientos" }).click();
+  await expect(page.getByRole("region", { name: "Próximos mantenimientos" })).toContainText(
+    "Configura sus mantenimientos",
+  );
+  await page
+    .getByRole("region", { name: "Lo importante" })
+    .getByRole("link", { name: "Mantenimientos: configurar" })
+    .click();
   await expect(page.getByRole("form", { name: "Agregar mantenimiento" })).toBeVisible();
   await page.goto("/panel");
   await expect(page.getByText("Sin mantenimientos configurados")).toBeVisible();
@@ -19,13 +24,15 @@ test("without rules the vehicle page asks to configure maintenances", async ({ p
 test("D1 + D2: 400 km left is due soon; one day of readings gives no estimated date", async ({ page }) => {
   await signUpAndConfirm(page, uniqueEmail("tablero-d1"));
   await addVehicle(page, { alias: "Carro", km: "20000" });
-  await addRule(page, "Carro", "Cambio de aceite", "5000", "6");
-  await addService(page, "Carro", { type: "Cambio de aceite", date: bogotaDate(), km: "20000" });
+  await addRule(page, "Cambio de aceite", "5000", "6");
+  await addService(page, { type: "Cambio de aceite", date: bogotaDate(), km: "20000" });
 
+  await vehicleTab(page, "Lecturas").click();
   const reading = page.getByRole("form", { name: "Agregar lectura" });
   await reading.getByLabel("Kilometraje").fill("24600");
   await reading.getByRole("button", { name: "Guardar lectura" }).click();
   await expect(page.getByText("Lectura guardada.")).toBeVisible();
+  await vehicleTab(page, "Resumen").click();
 
   const oil = dueItem(page, "Cambio de aceite");
   await expect(oil).toContainText("Próximo");
@@ -38,7 +45,7 @@ test("D1 + D2: 400 km left is due soon; one day of readings gives no estimated d
 test("D3: a rule without a service links to Servicios with the type pre-selected", async ({ page }) => {
   await signUpAndConfirm(page, uniqueEmail("tablero-d3"));
   await addVehicle(page, { alias: "Carro", km: "1000" });
-  await addRule(page, "Carro", "SOAT");
+  await addRule(page, "SOAT");
 
   const soat = dueItem(page, "SOAT");
   await expect(soat).toContainText("Sin registro");
@@ -66,10 +73,10 @@ test("an invalid or foreign pre-selected type is ignored", async ({ page }) => {
 test("legal documents: expired is overdue, expiring within 30 days is due soon; /panel sums them", async ({ page }) => {
   await signUpAndConfirm(page, uniqueEmail("tablero-legal"));
   await addVehicle(page, { alias: "Carro", km: "1000" });
-  await addRule(page, "Carro", "SOAT");
-  await addRule(page, "Carro", "Revisión técnico-mecánica");
-  await addService(page, "Carro", { type: "SOAT", date: bogotaDate(-400), expiresOn: bogotaDate(-35) });
-  await addService(page, "Carro", { type: "Revisión técnico-mecánica", date: bogotaDate(), expiresOn: bogotaDate(10) });
+  await addRule(page, "SOAT");
+  await addRule(page, "Revisión técnico-mecánica");
+  await addService(page, { type: "SOAT", date: bogotaDate(-400), expiresOn: bogotaDate(-35) });
+  await addService(page, { type: "Revisión técnico-mecánica", date: bogotaDate(), expiresOn: bogotaDate(10) });
 
   const soat = dueItem(page, "SOAT");
   await expect(soat).toContainText("Vencido");
@@ -86,7 +93,7 @@ test("legal documents: expired is overdue, expiring within 30 days is due soon; 
     path: "e2e-screenshots/dashboard/vencido-proximo.png",
   });
 
-  await page.getByRole("link", { name: "← Volver" }).click();
+  await page.getByRole("link", { name: "← Mis vehículos" }).click();
   await expect(page.getByText("1 vencido · 1 próximo")).toBeVisible();
   const card = page.getByRole("listitem").filter({ has: page.getByRole("heading", { name: "Carro" }) });
   await expect(card).toContainText("SOAT: Venció hace 35 días");
@@ -99,9 +106,9 @@ test("legal documents: expired is overdue, expiring within 30 days is due soon; 
 test("estimated date from the average; voiding the latest service falls back to the previous one", async ({ page }) => {
   await signUpAndConfirm(page, uniqueEmail("tablero-anular"));
   await addVehicle(page, { alias: "Carro", km: "7000" });
-  await addRule(page, "Carro", "Cambio de aceite", "5000", "6");
-  await addService(page, "Carro", { type: "Cambio de aceite", date: bogotaDate(-100), km: "1000" });
-  await addService(page, "Carro", { type: "Cambio de aceite", date: bogotaDate(-10), km: "6500" });
+  await addRule(page, "Cambio de aceite", "5000", "6");
+  await addService(page, { type: "Cambio de aceite", date: bogotaDate(-100), km: "1000" });
+  await addService(page, { type: "Cambio de aceite", date: bogotaDate(-10), km: "6500" });
 
   // Readings 1,000 (−100 d) → 7,000 (today): ~60 km/day over the whole history.
   await expect(page.getByText("Usas ~60 km/día según tus lecturas")).toBeVisible();
@@ -120,7 +127,7 @@ test("estimated date from the average; voiding the latest service falls back to 
   await dialog.getByLabel("Motivo").fill("Registro equivocado");
   await dialog.getByRole("button", { name: "Anular servicio" }).click();
   await expect(dialog).toBeHidden();
-  await page.getByRole("link", { name: "← Carro" }).click();
+  await vehicleTab(page, "Resumen").click();
 
   await expect(oil).toContainText("Vencido");
   await expect(oil).toContainText("Pasado por 1.000 km");
@@ -129,7 +136,7 @@ test("estimated date from the average; voiding the latest service falls back to 
 test("another account's vehicle never shows its maintenances", async ({ page: owner, browser }) => {
   await signUpAndConfirm(owner, uniqueEmail("tablero-dueno"));
   await addVehicle(owner, { alias: "Privado", km: "1000" });
-  await addRule(owner, "Privado", "SOAT");
+  await addRule(owner, "SOAT");
   const vehicleUrl = new URL(owner.url()).pathname;
 
   const other = await browser.newContext({ ...devices["iPhone 15"], baseURL: "http://127.0.0.1:3100" });

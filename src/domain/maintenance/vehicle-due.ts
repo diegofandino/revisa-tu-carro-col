@@ -62,3 +62,16 @@ export function sumCounts(all: readonly StatusCounts[]): StatusCounts {
   for (const c of all) for (const key of Object.keys(total) as RuleStatus[]) total[key] += c[key];
   return total;
 }
+
+export interface DueHighlights<T extends DueRuleInput> {
+  /** Worst status of the vehicle, or null when it has no rules. */
+  status: RuleStatus | null;
+  /** The most urgent item (first in urgency order), or null when there are no rules. */
+  next: DueItem<T> | null;
+}
+
+/** Highlights for the vehicle summary cards (task 010d). `items` must be ordered as buildVehicleDue does. */
+export function pickHighlights<T extends DueRuleInput>(items: readonly DueItem<T>[]): DueHighlights<T> {
+  const next = items[0] ?? null;
+  return { status: next?.evaluation.status ?? null, next };
+}

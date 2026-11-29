@@ -1,12 +1,14 @@
 import { expect, type Page, test } from "@playwright/test";
 import { signUpAndConfirm } from "./helpers/auth";
 import { uniqueEmail } from "./helpers/mailpit";
-import { addVehicle } from "./helpers/vehicles";
+import { addVehicle, highlightCard, vehicleTab } from "./helpers/vehicles";
 
 async function newVehicle(page: Page, km: string) {
   await signUpAndConfirm(page, uniqueEmail("lecturas"));
   await addVehicle(page, { alias: "Carro", km });
   await expect(page.getByRole("heading", { name: "Carro" })).toBeVisible();
+  await vehicleTab(page, "Lecturas").click();
+  await expect(page.getByRole("heading", { name: "Lecturas de Carro" })).toBeVisible();
 }
 
 async function addReading(page: Page, km: string, date?: string) {
@@ -135,7 +137,10 @@ test("the current km is the highest active reading, ignoring deleted ones", asyn
   await addReading(page, "500", "2026-01-01");
   await expect(history(page).getByText("500 km", { exact: true })).toBeVisible();
   await addReading(page, "1500");
-  await expect(page.getByText("1.500 km (", { exact: false })).toBeVisible();
+  await expect(page.getByText("Lectura guardada.")).toBeVisible();
+  await vehicleTab(page, "Resumen").click();
+  await expect(highlightCard(page, "Kilometraje")).toContainText("1.500 km");
+  await vehicleTab(page, "Lecturas").click();
 
   // Delete today's 1,500 reading: the current km falls back to the 500 km reading.
   await history(page)
@@ -146,7 +151,9 @@ test("the current km is the highest active reading, ignoring deleted ones", asyn
   await dialog.getByLabel("Motivo").fill("Lectura equivocada");
   await dialog.getByRole("button", { name: "Eliminar lectura" }).click();
   await expect(dialog).toBeHidden();
-  await expect(page.getByText("500 km (1 de ene", { exact: false })).toBeVisible();
+  await vehicleTab(page, "Resumen").click();
+  await expect(highlightCard(page, "Kilometraje")).toContainText("500 km");
+  await expect(highlightCard(page, "Kilometraje")).toContainText("1 de ene");
 
   await page.goto("/panel");
   await expect(page.getByRole("listitem").filter({ hasText: "Carro" })).toContainText("500 km · 1 de ene de 2026");

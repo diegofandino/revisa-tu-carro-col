@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
-import type { Baseline, Rule } from "./types";
-import { buildVehicleDue, countByStatus, sumCounts } from "./vehicle-due";
+import type { Baseline, Rule, RuleEvaluation, RuleStatus } from "./types";
+import { buildVehicleDue, countByStatus, pickHighlights, sumCounts } from "./vehicle-due";
 
 const today = "2026-11-17";
 const OIL = "type-oil";
@@ -111,5 +111,44 @@ describe("countByStatus / sumCounts", () => {
     const b = countByStatus([{ status: "due_soon" }]);
     expect(sumCounts([a, b])).toEqual({ overdue: 2, due_soon: 1, no_baseline: 0, ok: 1 });
     expect(sumCounts([])).toEqual({ overdue: 0, due_soon: 0, no_baseline: 0, ok: 0 });
+  });
+});
+
+describe("pickHighlights", () => {
+  const evaluation: RuleEvaluation = {
+    status: "ok",
+    dueKm: null,
+    dueDate: null,
+    remainingKm: null,
+    remainingDays: null,
+    estimatedKmDate: null,
+    effectiveDueDate: null,
+    drivenBy: null,
+    isEstimate: false,
+    isApproximate: false,
+  };
+  const item = (id: string, status: RuleStatus) => ({
+    id,
+    maintenanceTypeId: id,
+    rule: oil,
+    evaluation: { ...evaluation, status },
+  });
+
+  it.each([
+    { name: "no rules", items: [], status: null, next: null },
+    { name: "all ok", items: [item("a", "ok"), item("b", "ok")], status: "ok", next: "a" },
+    { name: "overdue first", items: [item("a", "overdue"), item("b", "due_soon")], status: "overdue", next: "a" },
+    { name: "no baseline only", items: [item("a", "no_baseline")], status: "no_baseline", next: "a" },
+  ])("$name", ({ items, status, next }) => {
+    const h = pickHighlights(items);
+    expect(h.status).toBe(status as RuleStatus | null);
+    expect(h.next?.id ?? null).toBe(next);
+  });
+
+  it("follows the urgency order of buildVehicleDue", () => {
+    const due = buildVehicleDue(rules, baselines, readings, today);
+    const h = pickHighlights(due.items);
+    expect(h.next).toBe(due.items[0] ?? null);
+    expect(h.status).toBe(due.items[0]?.evaluation.status ?? null);
   });
 });
