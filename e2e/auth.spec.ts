@@ -93,6 +93,14 @@ test("invalid or tampered email links show a safe error", async ({ page }) => {
   await expect(page.getByText("El enlace no es válido o ya expiró")).toBeVisible();
 });
 
+test("dot-segment redirect targets are dropped before reaching the sign-in form", async ({ page }) => {
+  // Exercises the real sanitizer without a token: before task 013a this rendered next="//evil.example".
+  await page.goto("/ingresar?next=/.//evil.example");
+  const next = page.locator('input[type="hidden"][name="next"]');
+  if ((await next.count()) > 0) await expect(next).toHaveValue("/panel");
+  await expect(next).not.toHaveValue("//evil.example");
+});
+
 test("the reset page requires a recovery session", async ({ page }) => {
   await page.goto("/restablecer");
   await expect(page).toHaveURL(/\/recuperar$/);

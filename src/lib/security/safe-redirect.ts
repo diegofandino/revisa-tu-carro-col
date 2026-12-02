@@ -5,6 +5,8 @@ const PLACEHOLDER_ORIGIN = "https://app.invalid";
 /**
  * Returns a same-origin path to redirect to, or the fallback. Prevents open redirects
  * (`https://evil.example`, `//evil.example`, `/\evil.example`, `javascript:`…).
+ * The result is re-checked after WHATWG normalization, because dot segments
+ * (`/.//evil.example`, `/a/..//evil.example`, `/%2e//evil.example`) collapse to `//evil.example`.
  */
 export function safeNextPath(value: unknown, fallback: string = ROUTES.dashboard): string {
   if (typeof value !== "string" || value.length === 0 || value.length > 512) return fallback;
@@ -16,5 +18,7 @@ export function safeNextPath(value: unknown, fallback: string = ROUTES.dashboard
   // A path starting with a single "/" always parses against the base, so this cannot throw.
   const url = new URL(value, PLACEHOLDER_ORIGIN);
   if (url.origin !== PLACEHOLDER_ORIGIN) return fallback;
-  return `${url.pathname}${url.search}${url.hash}`;
+  const path = `${url.pathname}${url.search}${url.hash}`;
+  if (!path.startsWith("/") || path.startsWith("//") || path.includes("\\")) return fallback;
+  return path;
 }
