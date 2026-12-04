@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { PASSWORD, signIn, signOut, signUp, signUpAndConfirm } from "./helpers/auth";
+import { openAuthLink, PASSWORD, signIn, signOut, signUp, signUpAndConfirm } from "./helpers/auth";
 import { latestAuthLinkPath, uniqueEmail } from "./helpers/mailpit";
 
 test("guests are sent from the dashboard to sign-in", async ({ page }) => {
@@ -69,7 +69,7 @@ test("password recovery by email sets a new password", async ({ page }) => {
   await page.getByRole("button", { name: "Enviar enlace" }).click();
   await expect(page.getByText("Si existe una cuenta con ese correo")).toBeVisible();
 
-  await page.goto(await latestAuthLinkPath(email, "Restablece tu contraseña"));
+  await openAuthLink(page, await latestAuthLinkPath(email, "Restablece tu contraseña"));
   await expect(page).toHaveURL(/\/restablecer$/);
   await page.getByLabel("Nueva contraseña").fill("Nueva-Clave-2026");
   await page.getByRole("button", { name: "Guardar contraseña" }).click();
@@ -88,7 +88,7 @@ test("recovery answers the same for unknown emails", async ({ page }) => {
 });
 
 test("invalid or tampered email links show a safe error", async ({ page }) => {
-  await page.goto("/auth/confirm?token_hash=manipulado&type=email&next=https://evil.example");
+  await openAuthLink(page, "/auth/confirm?token_hash=manipulado&type=email&next=https://evil.example");
   await expect(page).toHaveURL(/\/ingresar\?error=enlace$/);
   await expect(page.getByText("El enlace no es válido o ya expiró")).toBeVisible();
 });

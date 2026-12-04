@@ -17,7 +17,12 @@ const nextConfig: NextConfig = {
   poweredByHeader: false,
   reactStrictMode: true,
   async headers() {
-    return [{ source: "/(.*)", headers: securityHeaders }];
+    return [
+      { source: "/(.*)", headers: securityHeaders },
+      // The email-link page carries a one-time token in its URL: never send it as a referrer.
+      // Listed last so it overrides the global Referrer-Policy for this path.
+      { source: "/auth/confirm", headers: [{ key: "Referrer-Policy", value: "no-referrer" }] },
+    ];
   },
   turbopack: {
     rules: {
