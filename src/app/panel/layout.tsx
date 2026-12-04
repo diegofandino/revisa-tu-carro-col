@@ -12,11 +12,20 @@ export default async function PanelLayout({ children }: LayoutProps<"/panel">) {
   return (
     <>
       <AppHeader>
-        <form action={signOut}>
-          <button type="submit" className="btn-header">
-            Salir
-          </button>
-        </form>
+        <div className="app-header-account">
+          {/* Makes the active account visible, so a session opened from someone else's link stands out. */}
+          {user.email ? (
+            <p className="app-header-email">
+              <span className="visually-hidden">Cuenta: </span>
+              {user.email}
+            </p>
+          ) : null}
+          <form action={signOut}>
+            <button type="submit" className="btn-header">
+              Salir
+            </button>
+          </form>
+        </div>
       </AppHeader>
       <main className="panel-main">{children}</main>
     </>

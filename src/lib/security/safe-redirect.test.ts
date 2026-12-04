@@ -20,6 +20,26 @@ describe("safeNextPath", () => {
     expect(safeNextPath(value)).toBe("/panel");
   });
 
+  it.each([
+    ["dot segment before a double slash", "/.//evil.example"],
+    ["parent segment before a double slash", "/a/..//evil.example"],
+    ["encoded dot segment", "/%2e//evil.example"],
+    ["encoded parent segment with query and hash", "/%2E%2E//evil.example/x?y#z"],
+  ])("rejects %s that normalizes to a protocol-relative URL", (_label, value) => {
+    expect(safeNextPath(value)).toBe("/panel");
+  });
+
+  it.each([
+    ["query after a dot segment", "/.?//x", "/?//x"],
+    ["path parameter before a double slash", "/;//x", "/;//x"],
+    ["double slash inside the path", "/panel/vehiculos//x", "/panel/vehiculos//x"],
+    ["encoded slash stays encoded", "/%2f/evil.example", "/%2f/evil.example"],
+    ["encoded backslash stays encoded", "/%5c/evil.example", "/%5c/evil.example"],
+    ["fullwidth dot is not a dot segment", "/\uff0e//evil.example", "/%EF%BC%8E//evil.example"],
+  ])("keeps same-origin result for %s", (_label, value, expected) => {
+    expect(safeNextPath(value)).toBe(expected);
+  });
+
   it("rejects non-strings and overly long values", () => {
     expect(safeNextPath(null)).toBe("/panel");
     expect(safeNextPath(42)).toBe("/panel");

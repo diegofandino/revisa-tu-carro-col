@@ -1,5 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
-import { PASSWORD } from "./helpers/auth";
+import { PASSWORD, pressContinue } from "./helpers/auth";
 import { latestAuthLinkPath, uniqueEmail } from "./helpers/mailpit";
 import { highlightCard, vehicleTab } from "./helpers/vehicles";
 
@@ -37,6 +37,7 @@ test("walkthrough: sign up → vehicle → readings → rules → services → a
 
   await test.step("3. Confirm the email (local Mailpit) → empty dashboard", async () => {
     await page.goto(await latestAuthLinkPath(email, "Confirma tu correo"));
+    await pressContinue(page);
     await expect(page.getByRole("heading", { name: "Mis vehículos" })).toBeVisible();
     await expect(page.getByText("Agrega tu primer vehículo")).toBeVisible();
     await shot(page, "panel-vacio");

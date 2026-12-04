@@ -12,9 +12,28 @@ export async function signUp(page: Page, email: string, password = PASSWORD) {
   await expect(page.getByText("Te enviamos un correo para confirmar tu cuenta")).toBeVisible();
 }
 
+/**
+ * Presses "Continuar" on the email-link page and waits for the Server Action response to finish.
+ * The router shows the redirect URL as soon as the headers arrive; navigating before the body ends
+ * cancels the response and the browser drops its session cookie.
+ */
+export async function pressContinue(page: Page) {
+  const response = page.waitForResponse(
+    (r) => r.request().method() === "POST" && new URL(r.url()).pathname === "/auth/confirm",
+  );
+  await page.getByRole("button", { name: "Continuar" }).click();
+  await (await response).finished();
+}
+
+/** Opens an email link (GET only renders the confirm step) and presses "Continuar". */
+export async function openAuthLink(page: Page, path: string) {
+  await page.goto(path);
+  await pressContinue(page);
+}
+
 export async function signUpAndConfirm(page: Page, email: string) {
   await signUp(page, email);
-  await page.goto(await latestAuthLinkPath(email, "Confirma tu correo"));
+  await openAuthLink(page, await latestAuthLinkPath(email, "Confirma tu correo"));
   await expect(page).toHaveURL(/\/panel$/);
 }
 

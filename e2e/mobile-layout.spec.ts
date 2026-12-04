@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
-import { signUpAndConfirm } from "./helpers/auth";
-import { uniqueEmail } from "./helpers/mailpit";
+import { signUp, signUpAndConfirm } from "./helpers/auth";
+import { latestAuthLinkPath, uniqueEmail } from "./helpers/mailpit";
 import { addVehicle, vehicleTab } from "./helpers/vehicles";
 
 // Runs on the iPhone 15 project (393 px wide): phone layout rules apply.
@@ -105,4 +105,43 @@ test("buttons sharing a row have the same height", async ({ page }) => {
   expect(edit?.y).toBe(archive?.y);
   expect(edit?.height).toBe(archive?.height);
   expect(edit?.height).toBeGreaterThanOrEqual(48);
+});
+
+test("the email-link Continuar button spans the card on a phone", async ({ page }) => {
+  const email = uniqueEmail("boton-continuar");
+  await signUp(page, email);
+  await page.goto(await latestAuthLinkPath(email, "Confirma tu correo"));
+  const heading = await page.getByRole("heading", { name: "Confirmar enlace" }).boundingBox();
+  const button = await page.getByRole("button", { name: "Continuar" }).boundingBox();
+  if (!heading || !button) throw new Error("no geometry");
+  expect(button.x).toBe(heading.x);
+  expect(Math.abs(button.width - heading.width)).toBeLessThanOrEqual(1);
+  expect(button.height).toBeGreaterThanOrEqual(48);
+});
+
+test("the header shows a long account email truncated next to Salir at 320 px", async ({ page }) => {
+  const email = uniqueEmail("una-cuenta-con-un-nombre-bastante-largo");
+  await signUpAndConfirm(page, email);
+  await page.setViewportSize({ width: 320, height: 640 });
+
+  const header = page.getByRole("banner");
+  const account = header.getByText(email);
+  const salir = header.getByRole("button", { name: "Salir" });
+  await expect(account).toBeVisible();
+  await expect(header).toContainText(`Cuenta: ${email}`); // full address stays in the DOM
+
+  const accountBox = await account.boundingBox();
+  const salirBox = await salir.boundingBox();
+  const brandBox = await header.getByRole("link", { name: "Revisa Tu Carro" }).boundingBox();
+  if (!accountBox || !salirBox || !brandBox) throw new Error("no geometry");
+  // One row: brand, email and Salir side by side, nothing past the right edge.
+  expect(accountBox.x).toBeGreaterThanOrEqual(brandBox.x + brandBox.width);
+  expect(accountBox.x + accountBox.width).toBeLessThanOrEqual(salirBox.x);
+  expect(salirBox.x + salirBox.width).toBeLessThanOrEqual(320);
+  expect(Math.abs(accountBox.y + accountBox.height / 2 - (salirBox.y + salirBox.height / 2))).toBeLessThanOrEqual(2);
+  // Truncated, not wrapped, and no horizontal page scroll.
+  expect(await account.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+  await salir.focus();
+  await expect(salir).toBeFocused();
 });

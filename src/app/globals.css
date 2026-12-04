@@ -124,6 +124,7 @@
   }
 
   .app-header-brand {
+    white-space: nowrap;
     font-weight: 700;
     font-size: 1.125rem;
     color: inherit;
@@ -132,6 +133,30 @@
 
   .app-header :focus-visible {
     outline-color: var(--color-on-brand);
+  }
+
+  /* Takes the rest of the row (flex-basis 0), so a long email truncates instead of wrapping the bar. */
+  .app-header-account {
+    display: flex;
+    flex: 1 1 0;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 0.75rem;
+    min-inline-size: 0;
+
+    & > form {
+      flex-shrink: 0;
+    }
+  }
+
+  /* Truncation is visual only: the full address stays in the DOM (accessible name, copy, find). */
+  .app-header-email {
+    min-inline-size: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    font-size: 0.875rem;
+    color: var(--color-on-brand-muted);
   }
 
   .btn-header {

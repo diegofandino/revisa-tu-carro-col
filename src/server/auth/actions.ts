@@ -3,12 +3,17 @@
 import { redirect } from "next/navigation";
 import { ROUTES } from "@/constants/routes";
 import { safeNextPath } from "@/lib/security/safe-redirect";
+import { createIsolatedAuthClient } from "@/lib/supabase/isolated";
 import { createClient } from "@/lib/supabase/server";
 import { fieldErrorsFrom, recoverSchema, resetPasswordSchema, signInSchema, signUpSchema } from "@/lib/validation/auth";
+import { confirmMode, parseConfirmParams } from "@/lib/validation/auth-confirm";
+import { SESSION_LINK_NOTICE } from "./constants/confirm";
 import { authErrorMessage, isRateLimit } from "./errors";
 import type { AuthFormState } from "./form-state";
 
 const INVALID_FIELDS = "Revisa los campos marcados.";
+// Fixed, non-reflective error code: never put provider messages in the URL.
+const LINK_ERROR_PATH = `${ROUTES.signIn}?error=enlace`;
 
 function text(formData: FormData, key: string): string | null {
   const value = formData.get(key);
@@ -90,4 +95,51 @@ export async function signOut(): Promise<void> {
   const supabase = await createClient();
   await supabase.auth.signOut({ scope: "local" });
   redirect(ROUTES.signIn);
+}
+
+/**
+ * Second step of the email link (confirmation / recovery, token_hash flow): the GET page only
+ * renders a "Continuar" form, so scanners and prefetchers never consume the one-time token.
+ * Never replaces a session already open in this browser with another account's.
+ */
+export async function confirmEmailLink(_prev: AuthFormState, formData: FormData): Promise<AuthFormState> {
+  const params = parseConfirmParams({
+    tokenHash: formData.get("token_hash"),
+    type: formData.get("type"),
+    next: formData.get("next"),
+  });
+  if (!params) redirect(LINK_ERROR_PATH);
+
+  const supabase = await createClient();
+  const { data: claims, error: claimsError } = await supabase.auth.getClaims();
+  const currentUserId = claims?.claims?.sub ?? null;
+  const mode = confirmMode({ userId: currentUserId, error: claimsError !== null });
+
+  // One notice for every signed-in failure (other account, invalid or expired token, unreadable
+  // session): it must not reveal whether the token was valid.
+  const sessionNotice: AuthFormState = { status: "error", message: SESSION_LINK_NOTICE };
+  if (mode === "refuse") return sessionNotice;
+
+  if (mode === "verify") {
+    const { error } = await supabase.auth.verifyOtp({ type: params.type, token_hash: params.tokenHash });
+    if (error) redirect(LINK_ERROR_PATH);
+    redirect(params.next);
+  }
+
+  // Signed in: verify apart from the cookies, and keep the new session only for the same user.
+  const isolated = createIsolatedAuthClient();
+  const { data, error } = await isolated.auth.verifyOtp({ type: params.type, token_hash: params.tokenHash });
+  if (error || !data.session) return sessionNotice;
+  if (data.session.user.id !== currentUserId) {
+    // Revoke the other account's new session; the browser's own session was never touched.
+    const { error: revokeError } = await isolated.auth.signOut({ scope: "local" });
+    if (revokeError) console.warn("auth/confirm: could not revoke a foreign session from an email link");
+    return sessionNotice;
+  }
+  const { error: setError } = await supabase.auth.setSession({
+    access_token: data.session.access_token,
+    refresh_token: data.session.refresh_token,
+  });
+  if (setError) return sessionNotice;
+  redirect(params.next);
 }
