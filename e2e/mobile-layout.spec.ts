@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, type Page, test } from "@playwright/test";
 import { signUp, signUpAndConfirm } from "./helpers/auth";
 import { latestAuthLinkPath, uniqueEmail } from "./helpers/mailpit";
 import { addVehicle, vehicleTab } from "./helpers/vehicles";
@@ -119,29 +119,124 @@ test("the email-link Continuar button spans the card on a phone", async ({ page 
   expect(button.height).toBeGreaterThanOrEqual(48);
 });
 
-test("the header shows a long account email truncated next to Salir at 320 px", async ({ page }) => {
+test("the header shows the brand, the email truncated under it and a log-out icon at 320 px", async ({ page }) => {
   const email = uniqueEmail("una-cuenta-con-un-nombre-bastante-largo");
   await signUpAndConfirm(page, email);
   await page.setViewportSize({ width: 320, height: 640 });
 
   const header = page.getByRole("banner");
+  const brand = header.getByRole("link", { name: "Revisa Tu Carro" });
   const account = header.getByText(email);
-  const salir = header.getByRole("button", { name: "Salir" });
+  const salir = header.getByRole("button", { name: "Salir", exact: true });
   await expect(account).toBeVisible();
   await expect(header).toContainText(`Cuenta: ${email}`); // full address stays in the DOM
+  // Icon only on phones: the "Salir" text is the accessible name but is not drawn.
+  await expect(salir.locator("svg")).toBeVisible();
+  await expect(salir.getByText("Salir")).toHaveCSS("clip-path", "inset(50%)");
 
+  const brandBox = await brand.boundingBox();
   const accountBox = await account.boundingBox();
   const salirBox = await salir.boundingBox();
-  const brandBox = await header.getByRole("link", { name: "Revisa Tu Carro" }).boundingBox();
-  if (!accountBox || !salirBox || !brandBox) throw new Error("no geometry");
-  // One row: brand, email and Salir side by side, nothing past the right edge.
-  expect(accountBox.x).toBeGreaterThanOrEqual(brandBox.x + brandBox.width);
+  const headerBox = await header.boundingBox();
+  if (!brandBox || !accountBox || !salirBox || !headerBox) throw new Error("no geometry");
+  // Email under the brand, both left of the button; one row, nothing past the right edge.
+  expect(accountBox.y).toBeGreaterThanOrEqual(brandBox.y + brandBox.height - 1);
+  expect(Math.abs(accountBox.x - brandBox.x)).toBeLessThanOrEqual(1);
   expect(accountBox.x + accountBox.width).toBeLessThanOrEqual(salirBox.x);
   expect(salirBox.x + salirBox.width).toBeLessThanOrEqual(320);
-  expect(Math.abs(accountBox.y + accountBox.height / 2 - (salirBox.y + salirBox.height / 2))).toBeLessThanOrEqual(2);
+  expect(salirBox.y).toBeGreaterThanOrEqual(headerBox.y);
+  expect(salirBox.y + salirBox.height).toBeLessThanOrEqual(headerBox.y + headerBox.height);
+  // Brand link: tap target ≥ 24 px (WCAG 2.5.8). Logout: touch target ≥ 44 × 44 (WCAG 2.5.5).
+  expect(brandBox.height).toBeGreaterThanOrEqual(24);
+  expect(salirBox.width).toBeGreaterThanOrEqual(44);
+  expect(salirBox.height).toBeGreaterThanOrEqual(44);
   // Truncated, not wrapped, and no horizontal page scroll.
   expect(await account.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true);
+  expect(accountBox.height).toBeLessThan(brandBox.height + 4);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+
+  // Focus shows a visible brand-green ring. Tab is inert in this WebKit emulation, so focus by script
+  // on a fresh page (no pointer interaction yet), which WebKit treats as :focus-visible.
+  await page.goto("/panel");
   await salir.focus();
   await expect(salir).toBeFocused();
+  expect(await salir.evaluate((el) => el.matches(":focus-visible"))).toBe(true);
+  await expect(salir).toHaveCSS("outline-style", "solid");
+  await expect(salir).toHaveCSS("outline-width", "3px");
+  await expect(salir).toHaveCSS("outline-color", "rgb(52, 211, 153)");
+});
+
+test("from 40rem the log-out button shows its Salir label next to the icon", async ({ page }) => {
+  await signUpAndConfirm(page, uniqueEmail("salir-ancho"));
+  await page.setViewportSize({ width: 800, height: 700 });
+  const salir = page.getByRole("banner").getByRole("button", { name: "Salir", exact: true });
+  await expect(salir.getByText("Salir")).toHaveCSS("clip-path", "none");
+  const icon = await salir.locator("svg").boundingBox();
+  const label = await salir.getByText("Salir").boundingBox();
+  if (!icon || !label) throw new Error("no geometry");
+  expect(label.width).toBeGreaterThan(20);
+  expect(label.x).toBeGreaterThan(icon.x + icon.width - 1);
+});
+
+/** The auth layout fills the viewport (no blank strip) and nothing scrolls sideways. */
+async function expectAuthFillsViewport(page: Page, width: number) {
+  const viewport = page.viewportSize();
+  if (!viewport) throw new Error("no viewport");
+  const shell = await page.locator(".auth-shell").boundingBox();
+  const main = await page.getByRole("main").boundingBox();
+  if (!shell || !main) throw new Error("no geometry");
+  expect(shell.height).toBeGreaterThanOrEqual(viewport.height);
+  // The main area reaches the bottom of the screen.
+  expect(Math.round(main.y + main.height)).toBeGreaterThanOrEqual(viewport.height);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+}
+
+for (const width of [320, 375, 430]) {
+  test(`auth screens fill the viewport with no horizontal scroll at ${width} px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 740 });
+    // Never verified on GET: a made-up token only renders the confirm step.
+    for (const path of [
+      "/ingresar",
+      "/registro",
+      "/recuperar",
+      "/auth/confirm?token_hash=pagina-de-prueba&type=email",
+      "/pagina-que-no-existe",
+    ]) {
+      await page.goto(path);
+      await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+      await expectAuthFillsViewport(page, width);
+    }
+  });
+}
+
+test("the reset-password and in-panel 404 screens fill the viewport at 320 px", async ({ page }) => {
+  await signUpAndConfirm(page, uniqueEmail("restablecer-alto"));
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.goto("/restablecer");
+  await expect(page.getByRole("heading", { name: "Elige una nueva contraseña" })).toBeVisible();
+  await expectAuthFillsViewport(page, 320);
+
+  // A 404 inside the panel uses the same full-height screen, with a single header.
+  await page.goto("/panel/vehiculos/00000000-0000-4000-8000-000000000000");
+  await expect(page.getByRole("heading", { name: "No encontramos esta página" })).toBeVisible();
+  await expect(page.getByRole("banner")).toHaveCount(1);
+  await expectAuthFillsViewport(page, 320);
+});
+
+test("on desktop the auth card is a centered raised box with a hairline border", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto("/ingresar");
+  await expect(page.getByRole("heading", { name: "Ingresar" })).toBeVisible();
+  await expectAuthFillsViewport(page, 1280);
+
+  const card = page.locator(".auth-card");
+  await expect(card).toHaveCSS("border-top-width", "1px");
+  await expect(card).toHaveCSS("border-top-style", "solid");
+  await expect(card).toHaveCSS("border-top-color", "rgb(38, 45, 54)");
+  await expect(card).toHaveCSS("background-color", "rgb(22, 27, 33)");
+  const box = await card.boundingBox();
+  if (!box) throw new Error("no geometry");
+  expect(box.width).toBeLessThan(1280);
+  // Same space on both sides (within a pixel of rounding).
+  expect(Math.abs(box.x - (1280 - (box.x + box.width)))).toBeLessThanOrEqual(1);
 });

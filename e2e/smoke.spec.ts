@@ -50,23 +50,29 @@ test("web app manifest is served with icons", async ({ request }) => {
   const res = await request.get("/manifest.webmanifest");
   expect(res.ok()).toBe(true);
   const manifest = await res.json();
-  expect(manifest).toMatchObject({ display: "standalone", lang: "es-CO", start_url: "/" });
+  expect(manifest).toMatchObject({
+    display: "standalone",
+    lang: "es-CO",
+    start_url: "/",
+    background_color: "#0D1014",
+    theme_color: "#0D1014",
+  });
   for (const icon of manifest.icons) {
     expect((await request.get(icon.src)).ok(), icon.src).toBe(true);
   }
   expect((await request.get("/apple-icon.png")).ok()).toBe(true);
 });
 
-test("declares light/dark support and follows the system color scheme", async ({ page }) => {
-  await page.goto("/");
-  await expect(page.locator('meta[name="color-scheme"]')).toHaveAttribute("content", "light dark");
-  await expect(page.locator('meta[name="text-scale"]')).toHaveAttribute("content", "scale");
-  const surface = () => page.evaluate(() => getComputedStyle(document.body).backgroundColor);
+test("dark only: stays dark even when the phone is in light mode", async ({ page }) => {
   await page.emulateMedia({ colorScheme: "light" });
-  const light = await surface();
+  await page.goto("/ingresar");
+  await expect(page.locator('meta[name="color-scheme"]')).toHaveAttribute("content", "dark");
+  await expect(page.locator('meta[name="theme-color"]')).toHaveAttribute("content", "#0D1014");
+  await expect(page.locator('meta[name="text-scale"]')).toHaveAttribute("content", "scale");
+  await expect(page.locator("html")).toHaveCSS("color-scheme", "dark");
+  await expect(page.locator("body")).toHaveCSS("background-color", "rgb(13, 16, 20)");
   await page.emulateMedia({ colorScheme: "dark" });
-  const dark = await surface();
-  expect(light).not.toBe(dark);
+  await expect(page.locator("body")).toHaveCSS("background-color", "rgb(13, 16, 20)");
 });
 
 test("main content is padded for the safe area", async ({ page }) => {

@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation";
 import { AppHeader } from "@/components/layout/app-header";
+import { LogOutIcon } from "@/components/layout/log-out-icon";
 import { ROUTES } from "@/constants/routes";
 import { signOut } from "@/server/auth/actions";
 import { getCurrentUser } from "@/server/auth/session";
@@ -11,21 +12,13 @@ export default async function PanelLayout({ children }: LayoutProps<"/panel">) {
 
   return (
     <>
-      <AppHeader>
-        <div className="app-header-account">
-          {/* Makes the active account visible, so a session opened from someone else's link stands out. */}
-          {user.email ? (
-            <p className="app-header-email">
-              <span className="visually-hidden">Cuenta: </span>
-              {user.email}
-            </p>
-          ) : null}
-          <form action={signOut}>
-            <button type="submit" className="btn-header">
-              Salir
-            </button>
-          </form>
-        </div>
+      <AppHeader email={user.email}>
+        <form action={signOut}>
+          <button type="submit" className="btn-header">
+            <LogOutIcon />
+            <span className="btn-header-label">Salir</span>
+          </button>
+        </form>
       </AppHeader>
       <main className="panel-main">{children}</main>
     </>
