@@ -1,7 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { connection } from "next/server";
 import "./globals.css";
-import { APP_LOCALE, APP_NAME, BRAND_COLOR } from "@/constants/app";
+import { APP_LOCALE, APP_NAME, THEME_COLOR } from "@/constants/app";
 
 export const metadata: Metadata = {
   title: APP_NAME,
@@ -18,8 +18,8 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: BRAND_COLOR,
-  colorScheme: "light dark",
+  themeColor: THEME_COLOR,
+  colorScheme: "dark",
   width: "device-width",
   initialScale: 1,
   viewportFit: "cover",
