@@ -9,3 +9,6 @@ export const servicesPath = (id: string) => `${ROUTES.vehicles}/${id}/servicios`
 /** Services page with a maintenance type pre-selected (validated again on that page). */
 export const registerServicePath = (id: string, maintenanceTypeId: string) =>
   `${servicesPath(id)}?${PRESELECT_TYPE_PARAM}=${encodeURIComponent(maintenanceTypeId)}`;
+/** Mantenimientos page with a maintenance type pre-selected in the add form (validated again on that page). */
+export const configureRulePath = (id: string, maintenanceTypeId: string) =>
+  `${rulesPath(id)}?${PRESELECT_TYPE_PARAM}=${encodeURIComponent(maintenanceTypeId)}`;

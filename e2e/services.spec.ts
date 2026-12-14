@@ -1,6 +1,7 @@
 import { devices, expect, type Page, test } from "@playwright/test";
 import { signUpAndConfirm } from "./helpers/auth";
 import { uniqueEmail } from "./helpers/mailpit";
+import { bogotaDate, dueItem } from "./helpers/maintenance";
 import { addVehicle, highlightCard, vehicleTab } from "./helpers/vehicles";
 
 async function newVehicleServices(page: Page, km = "1000") {
@@ -130,4 +131,133 @@ test("another account's services page is not found", async ({ page, browser }) =
   await intruder.goto(url);
   await expect(intruder.getByRole("heading", { name: "No encontramos esta página" })).toBeVisible();
   await other.close();
+});
+
+// ---------- Task 015a: what happens after a service when its maintenance has no rule ----------
+
+const RTM = "Revisión técnico-mecánica";
+
+test("registering RTM without its rule starts tracking it: it shows in Resumen right away", async ({ page }) => {
+  await newVehicleServices(page);
+  await form(page).getByLabel("Mantenimiento").selectOption({ label: RTM });
+  await form(page).getByLabel("Fecha de vencimiento").fill(bogotaDate(300));
+  await form(page).getByRole("button", { name: "Registrar servicio" }).click();
+  await expect(
+    page.getByText(`Servicio registrado: ${RTM}. Desde ahora le hacemos seguimiento en Próximos mantenimientos.`),
+  ).toBeVisible();
+  await expect(form(page).getByRole("link", { name: "Configurar en Mantenimientos" })).toHaveCount(0);
+
+  await vehicleTab(page, "Resumen").click();
+  await expect(dueItem(page, RTM)).toBeVisible();
+
+  await vehicleTab(page, "Mantenimientos").click();
+  await expect(
+    page.getByRole("region", { name: "Reglas vigentes" }).locator("p.reading-km", { hasText: RTM }),
+  ).toHaveCount(1);
+
+  // A second RTM service reuses the rule: no new rule, no follow-up text.
+  await vehicleTab(page, "Servicios").click();
+  await form(page).getByLabel("Mantenimiento").selectOption({ label: RTM });
+  await form(page).getByLabel("Fecha de vencimiento").fill(bogotaDate(600));
+  await form(page).getByRole("button", { name: "Registrar servicio" }).click();
+  await expect(form(page).getByText(`Servicio registrado: ${RTM}.`)).toBeVisible();
+  await expect(form(page).getByText("Desde ahora le hacemos seguimiento")).toHaveCount(0);
+  await vehicleTab(page, "Mantenimientos").click();
+  await expect(
+    page.getByRole("region", { name: "Reglas vigentes" }).locator("p.reading-km", { hasText: RTM }),
+  ).toHaveCount(1);
+});
+
+test("a mechanical service without its rule shows a notice linking to Mantenimientos with the type preselected", async ({
+  page,
+}) => {
+  await newVehicleServices(page);
+  await registerMechanical(page, "Cambio de aceite", "1.500");
+  await expect(
+    form(page).getByText("Servicio registrado: Cambio de aceite. Este mantenimiento no tiene intervalo configurado."),
+  ).toBeVisible();
+
+  const configure = form(page).getByRole("link", { name: "Configurar en Mantenimientos" });
+  expect((await configure.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(44);
+  await configure.click();
+  await expect(page.getByRole("heading", { name: "Mantenimientos de Carro" })).toBeVisible();
+  expect(new URL(page.url()).searchParams.get("tipo")).toMatch(/^[0-9a-f-]{36}$/);
+  const ruleForm = page.getByRole("form", { name: "Agregar mantenimiento" });
+  await expect(ruleForm.getByLabel("Mantenimiento").locator("option:checked")).toHaveText("Cambio de aceite");
+  // Nothing was created for a mechanical type: the user still has to choose the interval.
+  await expect(page.getByText("Todavía no tienes mantenimientos configurados.")).toBeVisible();
+
+  await ruleForm.getByLabel("Cada cuántos km").fill("5000");
+  await ruleForm.getByRole("button", { name: "Agregar mantenimiento" }).click();
+  await expect(page.getByText("Regla agregada: Cambio de aceite.")).toBeVisible();
+
+  // With the rule in place, the next service has no notice.
+  await vehicleTab(page, "Servicios").click();
+  await registerMechanical(page, "Cambio de aceite", "2.000");
+  await expect(form(page).getByText("Servicio registrado: Cambio de aceite.")).toBeVisible();
+  await expect(form(page).getByText("no tiene intervalo configurado")).toHaveCount(0);
+  await expect(form(page).getByRole("link", { name: "Configurar en Mantenimientos" })).toHaveCount(0);
+});
+
+test("a tampered or unknown preselect parameter on Mantenimientos is ignored", async ({ page }) => {
+  await newVehicleServices(page);
+  await vehicleTab(page, "Mantenimientos").click();
+  await expect(page.getByRole("heading", { name: "Mantenimientos de Carro" })).toBeVisible();
+  const rulesUrl = new URL(page.url()).pathname;
+  const selected = page
+    .getByRole("form", { name: "Agregar mantenimiento" })
+    .getByLabel("Mantenimiento")
+    .locator("option:checked");
+  for (const tipo of ["<script>", "00000000-0000-4000-8000-000000000000"]) {
+    await page.goto(`${rulesUrl}?tipo=${encodeURIComponent(tipo)}`);
+    await expect(page.getByRole("heading", { name: "Mantenimientos de Carro" })).toBeVisible();
+    await expect(selected).toHaveText("Elige uno…");
+  }
+});
+
+const currentRules = (page: Page) => page.getByRole("region", { name: "Reglas vigentes" });
+
+test("registering RTM after archiving its rule makes it current again", async ({ page }) => {
+  await newVehicleServices(page);
+  await vehicleTab(page, "Mantenimientos").click();
+  const ruleForm = page.getByRole("form", { name: "Agregar mantenimiento" });
+  await ruleForm.getByLabel("Mantenimiento").selectOption({ label: RTM });
+  await ruleForm.getByRole("button", { name: "Agregar mantenimiento" }).click();
+  await currentRules(page)
+    .getByRole("button", { name: `Archivar ${RTM}` })
+    .click();
+  await expect(currentRules(page).locator("p.reading-km", { hasText: RTM })).toHaveCount(0);
+
+  await vehicleTab(page, "Servicios").click();
+  await form(page).getByLabel("Mantenimiento").selectOption({ label: RTM });
+  await form(page).getByLabel("Fecha de vencimiento").fill(bogotaDate(300));
+  await form(page).getByRole("button", { name: "Registrar servicio" }).click();
+  await expect(form(page).getByText("Desde ahora le hacemos seguimiento en Próximos mantenimientos.")).toBeVisible();
+
+  await vehicleTab(page, "Mantenimientos").click();
+  await expect(currentRules(page).locator("p.reading-km", { hasText: RTM })).toHaveCount(1);
+  await vehicleTab(page, "Resumen").click();
+  await expect(dueItem(page, RTM)).toBeVisible();
+});
+
+test("a current rule with archived history of the same type: no notice", async ({ page }) => {
+  await newVehicleServices(page);
+  await vehicleTab(page, "Mantenimientos").click();
+  const ruleForm = page.getByRole("form", { name: "Agregar mantenimiento" });
+  const addOil = async (km: string) => {
+    await ruleForm.getByLabel("Mantenimiento").selectOption({ label: "Cambio de aceite" });
+    await ruleForm.getByLabel("Cada cuántos km").fill(km);
+    await ruleForm.getByRole("button", { name: "Agregar mantenimiento" }).click();
+    await expect(currentRules(page).locator("p.reading-km", { hasText: "Cambio de aceite" })).toHaveCount(1);
+  };
+  await addOil("5000");
+  await currentRules(page).getByRole("button", { name: "Archivar Cambio de aceite" }).click();
+  await expect(currentRules(page).locator("p.reading-km", { hasText: "Cambio de aceite" })).toHaveCount(0);
+  await addOil("7000");
+
+  await vehicleTab(page, "Servicios").click();
+  await registerMechanical(page, "Cambio de aceite", "1.500");
+  await expect(form(page).getByText("Servicio registrado: Cambio de aceite.")).toBeVisible();
+  await expect(form(page).getByText("no tiene intervalo configurado")).toHaveCount(0);
+  await expect(form(page).getByRole("link", { name: "Configurar en Mantenimientos" })).toHaveCount(0);
 });

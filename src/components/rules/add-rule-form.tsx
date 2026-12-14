@@ -18,14 +18,18 @@ interface AddRuleFormProps {
   action: (prev: FormState, formData: FormData) => Promise<FormState>;
   /** Types that apply to this vehicle class and have no current rule yet. */
   options: TypeOption[];
+  /** Pre-selected maintenance type (already validated by the page), or "". */
+  defaultTypeId?: string;
 }
 
-export function AddRuleForm({ action, options }: AddRuleFormProps) {
+export function AddRuleForm({ action, options, defaultTypeId = "" }: AddRuleFormProps) {
   const [state, formAction] = useActionState(action, INITIAL_FORM_STATE);
   const formRef = useRef<HTMLFormElement>(null);
   useFocusFirstError(formRef, state);
   const failed = state.status === "error";
-  const [selectedId, setSelectedId] = useState(failed ? (state.values?.maintenanceTypeId ?? "") : "");
+  const [selectedId, setSelectedId] = useState(
+    failed ? (state.values?.maintenanceTypeId ?? defaultTypeId) : defaultTypeId,
+  );
   const selectedKind = options.find((o) => o.id === selectedId)?.kind;
   const typeError = state.fieldErrors?.maintenanceTypeId;
 

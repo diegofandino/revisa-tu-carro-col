@@ -365,6 +365,17 @@
     color: var(--success);
   }
 
+  /* Follow-up action under a form message (e.g. configure the interval). */
+  /* --accent on --surface / --surface-raised is guarded ≥ 4.5:1 by theme-contrast.test.ts. */
+  .form-message-link {
+    display: inline-flex;
+    align-items: center;
+    min-block-size: 44px;
+    margin-block-start: 0.25rem;
+    color: var(--accent);
+    text-underline-offset: 0.2em;
+  }
+
   .btn-primary {
     min-block-size: 48px;
     padding: 0.75rem 1rem;
