@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { dueEstimate, dueHeadline, dueLimit } from "@/lib/format-due";
-import type { VehicleDueView } from "@/server/vehicles/due";
+import type { VehicleDueView } from "@/server/vehicles/due-batch";
 import { registerServicePath } from "@/server/vehicles/paths";
 import { DueStatus } from "./due-status";
 

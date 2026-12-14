@@ -5,6 +5,7 @@ import { routeRedirect } from "@/lib/routing/route-redirect";
 import { buildCsp, generateNonce } from "@/lib/security/csp";
 import { isHttpsRequest } from "@/lib/security/request";
 import { sessionCookieOptions } from "@/lib/supabase/cookie-options";
+import { formatServerTiming, isServerTimingEnabled } from "@/lib/timing/server-timing";
 
 /**
  * Runs before each matched request:
@@ -49,18 +50,27 @@ export async function proxy(request: NextRequest) {
   });
 
   // Do not run code between createServerClient and getClaims(): it refreshes the session.
+  const claimsStart = performance.now();
   const { data } = await supabase.auth.getClaims();
   const signedIn = Boolean(data?.claims?.sub);
+  // Development and previews only (task 015b): the proxy's own session check, never in production.
+  const timing = isServerTimingEnabled(process.env)
+    ? formatServerTiming([{ name: "proxy-auth", start: claimsStart, dur: performance.now() - claimsStart }], {
+        withTotal: false,
+      })
+    : null;
 
   // UX redirects only: pages and Server Actions re-check the session, and RLS protects the data.
   const redirectTo = routeRedirect(request.nextUrl.pathname, request.nextUrl.search, signedIn);
   if (redirectTo) {
     const redirect = NextResponse.redirect(new URL(redirectTo, request.url));
     for (const cookie of response.cookies.getAll()) redirect.cookies.set(cookie);
+    if (timing) redirect.headers.set("Server-Timing", timing);
     return redirect;
   }
 
   response.headers.set("Content-Security-Policy", csp);
+  if (timing) response.headers.set("Server-Timing", timing);
   return response;
 }
 

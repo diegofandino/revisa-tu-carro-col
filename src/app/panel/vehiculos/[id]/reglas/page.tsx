@@ -8,6 +8,7 @@ import { PRESELECT_TYPE_PARAM } from "@/lib/validation/constants/service";
 import { preselectedTypeId } from "@/lib/validation/service";
 import { listCurrentRules, listMaintenanceTypes } from "@/server/repositories/rules";
 import { archiveRuleAction, createRuleAction, updateRuleAction } from "@/server/rules/actions";
+import { timed } from "@/server/timing/timed";
 import { loadDashboardContext, loadVehicleOr404 } from "@/server/vehicles/load";
 
 export const metadata: Metadata = { title: `Mantenimientos | ${APP_NAME}` };
@@ -17,7 +18,9 @@ export default async function RulesPage({ params, searchParams }: PageProps<"/pa
   const vehicle = await loadVehicleOr404(id);
   const archived = vehicle.archivedAt !== null;
   const { supabase } = await loadDashboardContext();
-  const [rules, types] = await Promise.all([listCurrentRules(supabase, vehicle.id), listMaintenanceTypes(supabase)]);
+  const [rules, types] = await timed("rules", () =>
+    Promise.all([listCurrentRules(supabase, vehicle.id), listMaintenanceTypes(supabase)]),
+  );
 
   const ruled = new Set(rules.map((r) => r.maintenanceType.id));
   const options = types
