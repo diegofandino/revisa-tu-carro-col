@@ -22,8 +22,12 @@ const ICON_PATHS: Record<VehicleTabKey, string> = {
   servicios: "M9 3h6v3H9ZM9 4.5H6a1 1 0 0 0-1 1V20a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V5.5a1 1 0 0 0-1-1h-3M9 14l2 2 4-4",
 };
 
-/** Pages inside a vehicle that belong to a tab without being one (e.g. Editar → Resumen). */
-const SEGMENT_TO_TAB: Record<string, VehicleTabKey> = { editar: "resumen" };
+/**
+ * Segments that belong to a tab without being named after it: Editar → Resumen, and the route group
+ * that holds the Resumen page so it gets its own loading skeleton (task 015c; groups are returned
+ * by useSelectedLayoutSegment).
+ */
+const SEGMENT_TO_TAB: Record<string, VehicleTabKey> = { editar: "resumen", "(resumen)": "resumen" };
 
 /**
  * Sections of a vehicle (task 010d): navigation links, not ARIA tabs, so back/forward, deep links
