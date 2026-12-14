@@ -5,7 +5,7 @@ import { pickHighlights } from "@/domain/maintenance/vehicle-due";
 import { formatDate, formatKm } from "@/lib/format";
 import { dueHeadline, summaryLine, usageShort } from "@/lib/format-due";
 import type { VehicleSummary } from "@/server/repositories/vehicles";
-import type { VehicleDueView } from "@/server/vehicles/due";
+import type { VehicleDueView } from "@/server/vehicles/due-batch";
 import { readingsPath, registerServicePath, rulesPath } from "@/server/vehicles/paths";
 
 /** "Al día" is already the status; say how many there are instead of repeating it. */

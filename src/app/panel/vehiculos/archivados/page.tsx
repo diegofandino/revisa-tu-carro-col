@@ -7,6 +7,7 @@ import { ROUTES } from "@/constants/routes";
 import { ARCHIVED_VEHICLES_PAGE_SIZE } from "@/lib/constants/pagination";
 import { pageCount, pageRange, parsePage } from "@/lib/pagination";
 import { listArchivedVehicles } from "@/server/repositories/vehicles";
+import { timed } from "@/server/timing/timed";
 import { setArchivedAction } from "@/server/vehicles/actions";
 import { loadDashboardContext } from "@/server/vehicles/load";
 
@@ -15,7 +16,9 @@ export const metadata: Metadata = { title: `Vehículos archivados | ${APP_NAME}`
 export default async function ArchivedVehiclesPage({ searchParams }: PageProps<"/panel/vehiculos/archivados">) {
   const page = parsePage((await searchParams).pagina);
   const { supabase } = await loadDashboardContext();
-  const { vehicles, total } = await listArchivedVehicles(supabase, pageRange(page, ARCHIVED_VEHICLES_PAGE_SIZE));
+  const { vehicles, total } = await timed("archived", () =>
+    listArchivedVehicles(supabase, pageRange(page, ARCHIVED_VEHICLES_PAGE_SIZE)),
+  );
   const pages = pageCount(total, ARCHIVED_VEHICLES_PAGE_SIZE);
   const pageHref = (n: number) => `${ROUTES.archivedVehicles}?pagina=${n}`;
 

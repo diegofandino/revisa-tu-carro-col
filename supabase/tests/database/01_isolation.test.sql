@@ -1,7 +1,7 @@
 -- Account isolation and privilege tests (Spec 002 A1–A5, Spec 003 §7).
 begin;
 \ir helpers.psql
-select plan(26);
+select plan(34);
 
 select tests.create_user('alice');
 select tests.create_user('bob');
@@ -29,6 +29,22 @@ select is((select count(*) from public.account_entitlements), 1::bigint, 'B sees
 select is((select count(*) from public.account_members), 1::bigint, 'B sees only its own membership');
 select ok((select count(*) from public.maintenance_types) > 0, 'catalog is readable by authenticated users');
 
+-- Task 015b: the dashboard batches due data with `vehicle_id in (...)` and reads the plan limit through
+-- account_members -> accounts -> account_entitlements. RLS must hide A's rows on those paths too.
+select is((select count(*) from public.maintenance_rules where vehicle_id in (:'alice_vehicle')), 0::bigint,
+  'B gets no rules filtering by A''s vehicle id (batched in)');
+select is((select count(*) from public.odometer_readings where vehicle_id in (:'alice_vehicle')), 0::bigint,
+  'B gets no readings filtering by A''s vehicle id (batched in)');
+select is((select count(*) from public.latest_service_records where vehicle_id in (:'alice_vehicle')), 0::bigint,
+  'B gets no latest services filtering by A''s vehicle id (batched in)');
+select is(
+  (select count(*) from public.accounts a join public.account_entitlements e on e.account_id = a.id
+    where a.id = tests.account_of('alice')),
+  0::bigint, 'B cannot reach A''s entitlement through the accounts embed path');
+select is(
+  (select count(*) from public.account_entitlements where account_id = tests.account_of('alice')),
+  0::bigint, 'B cannot read A''s entitlement directly');
+
 -- ---------- Bob cannot write into Alice's account ----------
 select throws_ok(
   format($$select public.create_vehicle(%L, 'car', 'Intruso', 1000)$$, tests.account_of('alice')),
@@ -46,6 +62,17 @@ select throws_ok(
     select %L, %L, id, 1000 from public.maintenance_types where code = 'tires'$$,
     tests.account_of('alice'), :'alice_vehicle'),
   'P0001', 'vehicle_not_found', 'B cannot create a rule on A''s vehicle');
+-- Task 015a: the rule auto-created for a legal document (no interval) follows the same isolation.
+select throws_ok(
+  format($$insert into public.maintenance_rules (account_id, vehicle_id, maintenance_type_id)
+    select %L, %L, id from public.maintenance_types where code = 'rtm'$$,
+    tests.account_of('alice'), :'alice_vehicle'),
+  'P0001', 'vehicle_not_found', 'B cannot create a legal (no interval) rule on A''s vehicle');
+select throws_ok(
+  format($$insert into public.maintenance_rules (account_id, vehicle_id, maintenance_type_id)
+    select %L, %L, id from public.maintenance_types where code = 'soat'$$,
+    tests.account_of('bob'), :'alice_vehicle'),
+  'P0001', 'vehicle_not_found', 'B cannot create a legal rule on A''s vehicle under B''s account');
 select is(
   tests.rows_affected(format($$update public.vehicles set alias = 'Hackeado' where id = %L$$, :'alice_vehicle')),
   0, 'B updating A''s vehicle affects no rows');
@@ -77,6 +104,12 @@ select throws_ok(
   '42501', null, 'users cannot create service-sourced readings directly');
 select is((select alias from public.vehicles where id = :'alice_vehicle'), 'Carro de Alice',
   'A''s vehicle is unchanged after B''s attempts');
+select is(
+  (select e.vehicle_limit from public.account_members m
+    join public.accounts a on a.id = m.account_id
+    join public.account_entitlements e on e.account_id = a.id
+    where m.user_id = (select id from tests.users where name = 'alice')),
+  1, 'A reads its own limit through the members -> accounts -> entitlements path');
 reset role;
 
 -- ---------- Anonymous ----------

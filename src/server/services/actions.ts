@@ -11,10 +11,11 @@ import { getCurrentAccount } from "@/server/accounts/current-account";
 import { getCurrentUser } from "@/server/auth/session";
 import { dbErrorMessage, NOT_FOUND_MESSAGE } from "@/server/db-errors";
 import { type FormState, formValues } from "@/server/forms/form-state";
-import { listMaintenanceTypes } from "@/server/repositories/rules";
+import { createRule, listMaintenanceTypes, listRulesForType } from "@/server/repositories/rules";
 import { createService, voidService } from "@/server/repositories/services";
 import { getVehicle } from "@/server/repositories/vehicles";
-import { servicesPath, vehiclePath } from "@/server/vehicles/paths";
+import { afterServiceSaved } from "@/server/services/follow-up";
+import { rulesPath, servicesPath, vehiclePath } from "@/server/vehicles/paths";
 
 const INVALID_FIELDS = "Revisa los campos marcados.";
 const SERVICE_NOT_FOUND = "No encontramos ese servicio.";
@@ -37,6 +38,7 @@ async function requireUser() {
 
 function refresh(vehicleId: string) {
   revalidatePath(servicesPath(vehicleId));
+  revalidatePath(rulesPath(vehicleId));
   revalidatePath(vehiclePath(vehicleId));
   revalidatePath(ROUTES.dashboard);
 }
@@ -52,10 +54,13 @@ export async function createServiceAction(vehicleId: string, _prev: FormState, f
   }
 
   const supabase = await createClient();
-  const [account, vehicle, types] = await Promise.all([
+  // All reads run under the caller's session (RLS): another account's vehicle and its rules are invisible.
+  const [account, vehicle, types, rules] = await Promise.all([
     getCurrentAccount(supabase, user.id),
     getVehicle(supabase, vehicleId),
     listMaintenanceTypes(supabase),
+    // Only for the follow-up message: if it fails, the service is still registered (no follow-up shown).
+    listRulesForType(supabase, vehicleId, parsed.data.maintenanceTypeId).catch(() => null),
   ]);
   if (!account || !vehicle) return { status: "error", message: NOT_FOUND_MESSAGE, values };
 
@@ -74,8 +79,18 @@ export async function createServiceAction(vehicleId: string, _prev: FormState, f
   const result = await createService(supabase, account.id, vehicleId, parsed.data);
   if (!result.ok) return { status: "error", message: dbErrorMessage(result.error), values };
 
-  refresh(vehicleId);
-  return { status: "success", message: `Servicio registrado: ${type.name}.` };
+  return afterServiceSaved({
+    vehicleId,
+    type,
+    rules,
+    refresh: () => refresh(vehicleId),
+    createLegalRule: () =>
+      createRule(supabase, account.id, vehicleId, {
+        maintenanceTypeId: type.id,
+        intervalKm: null,
+        intervalMonths: null,
+      }),
+  });
 }
 
 export async function voidServiceAction(vehicleId: string, _prev: FormState, formData: FormData): Promise<FormState> {

@@ -7,6 +7,13 @@ export interface FormState {
   fieldErrors?: FieldErrors;
   /** Submitted text values echoed back so the user doesn't retype them (never secrets). */
   values?: Record<string, string>;
+  /** Optional follow-up link shown with the message (built on the server from internal routes only). */
+  link?: FormLink;
+}
+
+export interface FormLink {
+  href: string;
+  label: string;
 }
 
 export const INITIAL_FORM_STATE: FormState = { status: "idle" };

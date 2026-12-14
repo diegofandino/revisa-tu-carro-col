@@ -147,3 +147,44 @@ test("another account's rules page is not found", async ({ page, browser }) => {
   await expect(intruder.getByRole("heading", { name: "No encontramos esta página" })).toBeVisible();
   await other.close();
 });
+
+// ---------- Task 015a: `?tipo=` pre-selects a type in the add form (untrusted, validated on the server) ----------
+
+const selected = (page: Page) => form(page).getByLabel("Mantenimiento").locator("option:checked");
+const optionId = async (page: Page, name: string) =>
+  (await form(page).getByRole("option", { name, exact: true }).getAttribute("value")) ?? "";
+
+test("?tipo= pre-selects an offered legal type; other values are ignored", async ({ page, browser }) => {
+  const motoContext = await browser.newContext({ ...devices["iPhone 15"], baseURL: "http://127.0.0.1:3100" });
+  const moto = await motoContext.newPage();
+  await newVehicleRules(moto, "Moto");
+  const chainKitId = await optionId(moto, "Kit de arrastre");
+  await motoContext.close();
+
+  await newVehicleRules(page, "Carro");
+  const path = new URL(page.url()).pathname;
+  const soatId = await optionId(page, "SOAT");
+  const oilId = await optionId(page, "Cambio de aceite");
+
+  // Happy path with a legal type: selected, and the form shows the no-interval note.
+  await page.goto(`${path}?tipo=${soatId}`);
+  await expect(selected(page)).toHaveText("SOAT");
+  await expect(form(page).getByText("no usan intervalo")).toBeVisible();
+
+  // Repeated parameter (array) → ignored.
+  await page.goto(`${path}?tipo=${soatId}&tipo=${oilId}`);
+  await expect(page.getByRole("heading", { name: "Mantenimientos de Carro" })).toBeVisible();
+  await expect(selected(page)).toHaveText("Elige uno…");
+
+  // A type that does not apply to this class → ignored.
+  await page.goto(`${path}?tipo=${chainKitId}`);
+  await expect(page.getByRole("heading", { name: "Mantenimientos de Carro" })).toBeVisible();
+  await expect(selected(page)).toHaveText("Elige uno…");
+
+  // A type that already has a current rule is not offered → ignored.
+  await addRule(page, "Cambio de aceite", "5000");
+  await expect(current(page).locator("p.reading-km", { hasText: "Cambio de aceite" })).toBeVisible();
+  await page.goto(`${path}?tipo=${oilId}`);
+  await expect(page.getByRole("heading", { name: "Mantenimientos de Carro" })).toBeVisible();
+  await expect(selected(page)).toHaveText("Elige uno…");
+});

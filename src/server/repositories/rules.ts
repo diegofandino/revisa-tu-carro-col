@@ -1,9 +1,11 @@
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import type { ExistingRule } from "@/domain/maintenance/service-follow-up";
 import type { MaintenanceKind } from "@/lib/validation/constants/rule";
 import type { VehicleClass } from "@/lib/validation/constants/vehicle";
 import type { CreateRuleInput, UpdateRuleInput } from "@/lib/validation/rule";
 import type { DbError } from "@/server/db-errors";
+import type { DueRule, VehicleRow } from "./due-types";
 
 export interface MaintenanceType {
   id: string;
@@ -70,6 +72,57 @@ export async function listCurrentRules(supabase: SupabaseClient, vehicleId: stri
     intervalKm: r.interval_km,
     intervalMonths: r.interval_months,
   }));
+}
+
+/**
+ * Current rules of several vehicles for the due view (task 015b), oldest first; grouped by vehicle
+ * in memory. At most one per vehicle and type, so bounded; `count` guards against a silent row cap.
+ */
+export async function listCurrentRulesForVehicles(
+  supabase: SupabaseClient,
+  vehicleIds: readonly string[],
+): Promise<VehicleRow<DueRule>[]> {
+  const { data, error, count } = await supabase
+    .from("maintenance_rules")
+    .select("id, vehicle_id, interval_km, interval_months, maintenance_types(id, code, name_es, kind)", {
+      count: "exact",
+    })
+    .in("vehicle_id", vehicleIds)
+    .is("archived_at", null)
+    .order("created_at", { ascending: true })
+    .returns<(RuleRow & { vehicle_id: string })[]>();
+  if (error || (count ?? 0) > data.length) throw new Error("Could not load rules");
+  return data.map((r) => ({
+    vehicleId: r.vehicle_id,
+    value: {
+      ruleId: r.id,
+      maintenanceTypeId: r.maintenance_types.id,
+      name: r.maintenance_types.name_es,
+      kind: r.maintenance_types.kind,
+      rule: { kind: r.maintenance_types.kind, intervalKm: r.interval_km, intervalMonths: r.interval_months },
+    },
+  }));
+}
+
+/**
+ * Rules of one vehicle for one maintenance type, the current (non-archived) one first.
+ * One row is enough to know whether a current rule exists, so the query stays bounded.
+ */
+export async function listRulesForType(
+  supabase: SupabaseClient,
+  vehicleId: string,
+  maintenanceTypeId: string,
+): Promise<ExistingRule[]> {
+  const { data, error } = await supabase
+    .from("maintenance_rules")
+    .select("maintenance_type_id, archived_at")
+    .eq("vehicle_id", vehicleId)
+    .eq("maintenance_type_id", maintenanceTypeId)
+    .order("archived_at", { ascending: true, nullsFirst: true })
+    .limit(1)
+    .returns<{ maintenance_type_id: string; archived_at: string | null }[]>();
+  if (error) throw new Error("Could not load rules");
+  return data.map((r) => ({ maintenanceTypeId: r.maintenance_type_id, archivedAt: r.archived_at }));
 }
 
 export async function createRule(

@@ -5,6 +5,7 @@ import { APP_NAME } from "@/constants/app";
 import { todayInBogota } from "@/domain/maintenance/dates";
 import { addReadingAction, changeReadingAction } from "@/server/readings/actions";
 import { listReadings } from "@/server/repositories/readings";
+import { timed } from "@/server/timing/timed";
 import { loadDashboardContext, loadVehicleOr404 } from "@/server/vehicles/load";
 
 export const metadata: Metadata = { title: `Lecturas | ${APP_NAME}` };
@@ -16,7 +17,7 @@ export default async function ReadingsPage({ params }: PageProps<"/panel/vehicul
   const archived = vehicle.archivedAt !== null;
   const { supabase } = await loadDashboardContext();
   const today = todayInBogota();
-  const readings = await listReadings(supabase, vehicle.id);
+  const readings = await timed("readings", () => listReadings(supabase, vehicle.id));
 
   return (
     <>

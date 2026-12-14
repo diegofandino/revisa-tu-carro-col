@@ -8,8 +8,9 @@ import { todayInBogota } from "@/domain/maintenance/dates";
 import { sumCounts } from "@/domain/maintenance/vehicle-due";
 import { summaryLine } from "@/lib/format-due";
 import { listActiveVehicles } from "@/server/repositories/vehicles";
-import { loadVehicleDue } from "@/server/vehicles/due";
-import { loadDashboardContext } from "@/server/vehicles/load";
+import { timed } from "@/server/timing/timed";
+import { loadVehiclesDue } from "@/server/vehicles/due";
+import { loadCurrentAccount, loadDashboardContext } from "@/server/vehicles/load";
 import { vehiclePath } from "@/server/vehicles/paths";
 
 export const metadata: Metadata = { title: `Mis vehículos | ${APP_NAME}` };
@@ -18,13 +19,21 @@ export const metadata: Metadata = { title: `Mis vehículos | ${APP_NAME}` };
 const TOP_ITEMS = 3;
 
 export default async function PanelPage() {
-  const { supabase, account } = await loadDashboardContext();
-  const vehicles = await listActiveVehicles(supabase);
+  const { supabase } = await loadDashboardContext();
+  // Independent reads run in parallel; the due data needs the vehicle ids.
+  const [account, vehicles] = await Promise.all([
+    loadCurrentAccount(),
+    timed("vehicles", () => listActiveVehicles(supabase)),
+  ]);
   const limit = account?.vehicleLimit ?? 0;
   const atLimit = vehicles.length >= limit;
-  // Active vehicles are bounded by the plan limit, so one small set of queries per vehicle.
-  const today = todayInBogota();
-  const dues = await Promise.all(vehicles.map((v) => loadVehicleDue(supabase, v.id, today)));
+  // One batched query per table for all active vehicles (task 015b), not one set per vehicle.
+  const dueByVehicle = await loadVehiclesDue(
+    supabase,
+    vehicles.map((v) => v.id),
+    todayInBogota(),
+  );
+  const dues = vehicles.map((v) => dueByVehicle.get(v.id)).filter((d) => d !== undefined);
   const summary = summaryLine(sumCounts(dues.map((d) => d.counts)));
 
   return (
@@ -56,8 +65,9 @@ export default async function PanelPage() {
         <p className="panel-lead">Agrega tu primer vehículo para empezar a llevar su mantenimiento.</p>
       ) : (
         <ul className="vehicle-list">
-          {vehicles.map((vehicle, i) => {
-            const due = dues[i];
+          {vehicles.map((vehicle) => {
+            const due = dueByVehicle.get(vehicle.id);
+            if (!due) return null;
             const urgent = due.items.filter((item) => item.evaluation.status !== "ok").slice(0, TOP_ITEMS);
             return (
               <VehicleCard key={vehicle.id} vehicle={vehicle}>

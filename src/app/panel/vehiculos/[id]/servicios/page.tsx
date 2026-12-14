@@ -8,6 +8,7 @@ import { preselectedTypeId } from "@/lib/validation/service";
 import { listMaintenanceTypes } from "@/server/repositories/rules";
 import { listServices } from "@/server/repositories/services";
 import { createServiceAction, voidServiceAction } from "@/server/services/actions";
+import { timed } from "@/server/timing/timed";
 import { loadDashboardContext, loadVehicleOr404 } from "@/server/vehicles/load";
 
 export const metadata: Metadata = { title: `Servicios | ${APP_NAME}` };
@@ -17,7 +18,9 @@ export default async function ServicesPage({ params, searchParams }: PageProps<"
   const vehicle = await loadVehicleOr404(id);
   const archived = vehicle.archivedAt !== null;
   const { supabase } = await loadDashboardContext();
-  const [services, types] = await Promise.all([listServices(supabase, vehicle.id), listMaintenanceTypes(supabase)]);
+  const [services, types] = await timed("services", () =>
+    Promise.all([listServices(supabase, vehicle.id), listMaintenanceTypes(supabase)]),
+  );
   const options = types
     .filter((t) => t.appliesTo.includes(vehicle.class))
     .map((t) => ({ id: t.id, name: t.name, kind: t.kind }));

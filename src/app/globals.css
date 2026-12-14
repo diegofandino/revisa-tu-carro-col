@@ -365,6 +365,17 @@
     color: var(--success);
   }
 
+  /* Follow-up action under a form message (e.g. configure the interval). */
+  /* --accent on --surface / --surface-raised is guarded ≥ 4.5:1 by theme-contrast.test.ts. */
+  .form-message-link {
+    display: inline-flex;
+    align-items: center;
+    min-block-size: 44px;
+    margin-block-start: 0.25rem;
+    color: var(--accent);
+    text-underline-offset: 0.2em;
+  }
+
   .btn-primary {
     min-block-size: 48px;
     padding: 0.75rem 1rem;
@@ -1110,5 +1121,132 @@
     font-weight: 600;
     text-decoration: underline;
     text-underline-offset: 0.2em;
+  }
+}
+
+/*
+ * Skeleton loading (task 015c). Placeholders are the real elements with the page's own classes
+ * (so they take the real size and nothing shifts when content arrives), scoped by
+ * .skeleton[aria-busy="true"]. An empty text element is one rounded bar on its first line, as tall
+ * as its glyphs; controls and blocks keep their own box and take the fill. A slow opacity pulse
+ * (compositor-only) runs only when the user has not asked for reduced motion; otherwise the fill
+ * is flat.
+ */
+@layer components {
+  .skeleton[aria-busy="true"] {
+    --skeleton-tone: color-mix(in oklab, var(--fg) 12%, var(--surface-raised));
+
+    /* Neutral accent for the due-item border (no status yet). */
+    & .due-item {
+      --due-color: var(--border-subtle);
+    }
+
+    /* History rows: the text column takes the row, so bar widths resolve against it. */
+    & .reading-item > div {
+      flex: 1;
+    }
+
+    & :is(p, .sk-line):empty {
+      /* em fallbacks for iOS before 17.2 (cap) / 16.4 (lh); same proportions as the units below. */
+      --bar-height: 0.9em;
+      --bar-line: 1.5em;
+      --bar-top: calc((var(--bar-line) - var(--bar-height)) / 2);
+
+      @supports (height: 1cap) {
+        --bar-height: 1.25cap;
+      }
+
+      @supports (height: 1lh) {
+        --bar-line: 1lh;
+      }
+
+      inline-size: var(--sk-width, 100%);
+      max-inline-size: 100%;
+      user-select: none;
+      background-color: var(--skeleton-tone);
+      clip-path: inset(
+        var(--bar-top) 0 calc(100% - var(--bar-top) - var(--bar-height)) round calc(var(--bar-height) / 2)
+      );
+
+      /* A zero-width space gives the empty element its real line box (1lh), whatever its own size rules. */
+      &::before {
+        content: "\200b";
+      }
+    }
+
+    & .sk-line {
+      display: block;
+    }
+
+    & .sk-control {
+      display: block;
+      inline-size: var(--sk-width, auto);
+      max-inline-size: 100%;
+      color: transparent;
+      border-color: transparent;
+      background-color: var(--skeleton-tone);
+
+      &::before {
+        content: "\200b";
+      }
+    }
+
+    & .sk-block {
+      display: block;
+      background-color: var(--skeleton-tone);
+      border-radius: 0.75rem;
+    }
+
+    /* Same box as the real side-view drawing (viewBox 120 × 60). */
+    & .vehicle-hero-art.sk-block {
+      aspect-ratio: 2 / 1;
+    }
+
+    & [data-width="25"] {
+      --sk-width: 25%;
+    }
+    & [data-width="40"] {
+      --sk-width: 40%;
+    }
+    & [data-width="60"] {
+      --sk-width: 60%;
+    }
+    & [data-width="75"] {
+      --sk-width: 75%;
+    }
+    & [data-width="90"] {
+      --sk-width: 90%;
+    }
+    /* Roughly the width of a one-line primary button such as "Agregar vehículo". */
+    & [data-width="button"] {
+      --sk-width: 11rem;
+    }
+
+    /*
+     * Opacity is composited (no repaint per frame, unlike a moving gradient), and one pulse every
+     * 2 s is far below the flash threshold.
+     */
+    @media (prefers-reduced-motion: no-preference) {
+      & :is(p, .sk-line):empty,
+      & :is(.sk-control, .sk-block) {
+        animation: skeleton-pulse 2s ease-in-out infinite;
+      }
+    }
+
+    /* Forced colors would drop the fills: use a system color, opting out only the placeholders. */
+    @media (forced-colors: active) {
+      --skeleton-tone: GrayText;
+
+      & :is(p, .sk-line):empty,
+      & :is(.sk-control, .sk-block) {
+        forced-color-adjust: none;
+      }
+    }
+  }
+}
+
+@keyframes skeleton-pulse {
+  50% {
+    opacity: 0.5;
   }
 }
