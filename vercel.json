@@ -1,4 +1,12 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "regions": ["cle1"]
+  "regions": ["cle1"],
+  "schedules": {
+    "notifications-daily": {
+      "schedule": "0 9 * * *",
+      "timezone": "America/Bogota",
+      "path": "/api/jobs/notifications-daily",
+      "requestMethod": "GET"
+    }
+  }
 }

@@ -37,14 +37,27 @@ export function classifyPushError(error: unknown): PushSendOutcome {
   return { status: "failed", code: "send_error" };
 }
 
+export interface PushSendOptions {
+  /** How long the push service keeps an undelivered message (default: 1 hour, the test notification). */
+  ttlSeconds?: number;
+  /** Web Push `Topic` (base64url, ≤ 32 chars): an undelivered message with the same topic is replaced. */
+  topic?: string;
+}
+
 /** Sends one encrypted, VAPID-signed push (web-push does the crypto; we never implement it). */
-export async function sendPush(target: PushTarget, payload: PushPayload, vapid: VapidConfig): Promise<PushSendOutcome> {
+export async function sendPush(
+  target: PushTarget,
+  payload: PushPayload,
+  vapid: VapidConfig,
+  { ttlSeconds = TTL_SECONDS, topic }: PushSendOptions = {},
+): Promise<PushSendOutcome> {
   try {
     await sendNotification({ endpoint: target.endpoint, keys: target.keys }, JSON.stringify(payload), {
       vapidDetails: vapid,
-      TTL: TTL_SECONDS,
+      TTL: ttlSeconds,
       urgency: "normal",
       timeout: SEND_TIMEOUT_MS,
+      ...(topic === undefined ? {} : { topic }),
     });
     return { status: "sent" };
   } catch (error) {
