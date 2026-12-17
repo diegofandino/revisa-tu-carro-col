@@ -117,3 +117,31 @@ export function ArchivedSkeleton() {
     </SkeletonView>
   );
 }
+
+/** /panel/ajustes (task 017f): back link, title, then one card per section (Avisos, Cuenta). */
+export function SettingsSkeleton() {
+  return (
+    <SkeletonView name="settings">
+      <p className="auth-links">
+        <span className="sk-line" data-width="25" />
+      </p>
+      <p className="panel-title" data-width="40" />
+      <div className="settings-list">
+        <section className="settings-section">
+          <p className="section-title" data-width="25" />
+          <p className="settings-section-lead">
+            <span className="sk-line" data-width="90" />
+            <span className="sk-line" data-width="60" />
+          </p>
+          <p className="push-card-text" data-width="75" />
+          <span className="btn-primary sk-control" />
+        </section>
+        <section className="settings-section">
+          <p className="section-title" data-width="25" />
+          <p className="settings-account" data-width="75" />
+          <span className="btn-secondary sk-control" />
+        </section>
+      </div>
+    </SkeletonView>
+  );
+}

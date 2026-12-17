@@ -1,5 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
-import { PASSWORD, pressContinue } from "./helpers/auth";
+import { openSettings, PASSWORD, pressContinue, signOut } from "./helpers/auth";
 import { latestAuthLinkPath, uniqueEmail } from "./helpers/mailpit";
 import { highlightCard, vehicleTab } from "./helpers/vehicles";
 
@@ -160,8 +160,9 @@ test("walkthrough: sign up → vehicle → readings → rules → services → a
   });
 
   await test.step("11. Sign out and sign in again", async () => {
-    await page.getByRole("button", { name: "Salir" }).click();
-    await expect(page).toHaveURL(/\/ingresar$/);
+    await openSettings(page);
+    await shot(page, "ajustes");
+    await signOut(page);
     await page.getByLabel("Correo").fill(email);
     await page.getByLabel("Contraseña", { exact: true }).fill(PASSWORD);
     await page.getByRole("button", { name: "Ingresar" }).click();

@@ -119,7 +119,7 @@ test("the email-link Continuar button spans the card on a phone", async ({ page 
   expect(button.height).toBeGreaterThanOrEqual(48);
 });
 
-test("the header shows the brand, the email truncated under it and a log-out icon at 320 px", async ({ page }) => {
+test("the header shows the brand, the email truncated under it and a settings gear at 320 px", async ({ page }) => {
   const email = uniqueEmail("una-cuenta-con-un-nombre-bastante-largo");
   await signUpAndConfirm(page, email);
   await page.setViewportSize({ width: 320, height: 640 });
@@ -127,29 +127,32 @@ test("the header shows the brand, the email truncated under it and a log-out ico
   const header = page.getByRole("banner");
   const brand = header.getByRole("link", { name: "Revisa Tu Carro" });
   const account = header.getByText(email);
-  const salir = header.getByRole("button", { name: "Salir", exact: true });
+  // Task 017f (Q21): the gear replaced "Salir" (now in Ajustes → Cuenta).
+  const gear = header.getByRole("link", { name: "Ajustes", exact: true });
+  await expect(header.getByRole("button", { name: "Salir" })).toHaveCount(0);
   await expect(account).toBeVisible();
   await expect(header).toContainText(`Cuenta: ${email}`); // full address stays in the DOM
-  // Icon only on phones: the "Salir" text is the accessible name but is not drawn.
-  await expect(salir.locator("svg")).toBeVisible();
-  await expect(salir.getByText("Salir")).toHaveCSS("clip-path", "inset(50%)");
+  // Icon only on phones: the "Ajustes" text is not drawn (the link is named by aria-label).
+  await expect(gear.locator("svg")).toBeVisible();
+  await expect(gear.locator("svg")).toHaveAttribute("aria-hidden", "true");
+  await expect(gear.getByText("Ajustes")).toHaveCSS("clip-path", "inset(50%)");
 
   const brandBox = await brand.boundingBox();
   const accountBox = await account.boundingBox();
-  const salirBox = await salir.boundingBox();
+  const gearBox = await gear.boundingBox();
   const headerBox = await header.boundingBox();
-  if (!brandBox || !accountBox || !salirBox || !headerBox) throw new Error("no geometry");
+  if (!brandBox || !accountBox || !gearBox || !headerBox) throw new Error("no geometry");
   // Email under the brand, both left of the button; one row, nothing past the right edge.
   expect(accountBox.y).toBeGreaterThanOrEqual(brandBox.y + brandBox.height - 1);
   expect(Math.abs(accountBox.x - brandBox.x)).toBeLessThanOrEqual(1);
-  expect(accountBox.x + accountBox.width).toBeLessThanOrEqual(salirBox.x);
-  expect(salirBox.x + salirBox.width).toBeLessThanOrEqual(320);
-  expect(salirBox.y).toBeGreaterThanOrEqual(headerBox.y);
-  expect(salirBox.y + salirBox.height).toBeLessThanOrEqual(headerBox.y + headerBox.height);
-  // Brand link: tap target ≥ 24 px (WCAG 2.5.8). Logout: touch target ≥ 44 × 44 (WCAG 2.5.5).
+  expect(accountBox.x + accountBox.width).toBeLessThanOrEqual(gearBox.x);
+  expect(gearBox.x + gearBox.width).toBeLessThanOrEqual(320);
+  expect(gearBox.y).toBeGreaterThanOrEqual(headerBox.y);
+  expect(gearBox.y + gearBox.height).toBeLessThanOrEqual(headerBox.y + headerBox.height);
+  // Brand link: tap target ≥ 24 px (WCAG 2.5.8). Gear: touch target ≥ 44 × 44 (WCAG 2.5.5).
   expect(brandBox.height).toBeGreaterThanOrEqual(24);
-  expect(salirBox.width).toBeGreaterThanOrEqual(44);
-  expect(salirBox.height).toBeGreaterThanOrEqual(44);
+  expect(gearBox.width).toBeGreaterThanOrEqual(44);
+  expect(gearBox.height).toBeGreaterThanOrEqual(44);
   // Truncated, not wrapped, and no horizontal page scroll.
   expect(await account.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true);
   expect(accountBox.height).toBeLessThan(brandBox.height + 4);
@@ -158,21 +161,21 @@ test("the header shows the brand, the email truncated under it and a log-out ico
   // Focus shows a visible brand-green ring. Tab is inert in this WebKit emulation, so focus by script
   // on a fresh page (no pointer interaction yet), which WebKit treats as :focus-visible.
   await page.goto("/panel");
-  await salir.focus();
-  await expect(salir).toBeFocused();
-  expect(await salir.evaluate((el) => el.matches(":focus-visible"))).toBe(true);
-  await expect(salir).toHaveCSS("outline-style", "solid");
-  await expect(salir).toHaveCSS("outline-width", "3px");
-  await expect(salir).toHaveCSS("outline-color", "rgb(52, 211, 153)");
+  await gear.focus();
+  await expect(gear).toBeFocused();
+  expect(await gear.evaluate((el) => el.matches(":focus-visible"))).toBe(true);
+  await expect(gear).toHaveCSS("outline-style", "solid");
+  await expect(gear).toHaveCSS("outline-width", "3px");
+  await expect(gear).toHaveCSS("outline-color", "rgb(52, 211, 153)");
 });
 
-test("from 40rem the log-out button shows its Salir label next to the icon", async ({ page }) => {
-  await signUpAndConfirm(page, uniqueEmail("salir-ancho"));
+test("from 40rem the settings gear shows its Ajustes label next to the icon", async ({ page }) => {
+  await signUpAndConfirm(page, uniqueEmail("ajustes-ancho"));
   await page.setViewportSize({ width: 800, height: 700 });
-  const salir = page.getByRole("banner").getByRole("button", { name: "Salir", exact: true });
-  await expect(salir.getByText("Salir")).toHaveCSS("clip-path", "none");
-  const icon = await salir.locator("svg").boundingBox();
-  const label = await salir.getByText("Salir").boundingBox();
+  const gear = page.getByRole("banner").getByRole("link", { name: "Ajustes", exact: true });
+  await expect(gear.getByText("Ajustes")).toHaveCSS("clip-path", "none");
+  const icon = await gear.locator("svg").boundingBox();
+  const label = await gear.getByText("Ajustes").boundingBox();
   if (!icon || !label) throw new Error("no geometry");
   expect(label.width).toBeGreaterThan(20);
   expect(label.x).toBeGreaterThan(icon.x + icon.width - 1);

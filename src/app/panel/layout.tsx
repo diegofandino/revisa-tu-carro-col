@@ -1,7 +1,7 @@
+import Link from "next/link";
 import { redirect } from "next/navigation";
-import { DeviceSignOutForm } from "@/components/auth/device-sign-out-form";
 import { AppHeader } from "@/components/layout/app-header";
-import { LogOutIcon } from "@/components/layout/log-out-icon";
+import { SettingsIcon } from "@/components/layout/settings-icon";
 import { ROUTES } from "@/constants/routes";
 import { getCurrentUser } from "@/server/auth/session";
 
@@ -12,13 +12,12 @@ export default async function PanelLayout({ children }: LayoutProps<"/panel">) {
 
   return (
     <>
+      {/* Task 017f (Q21): brand + email + gear; "Salir" lives in Ajustes → Cuenta. */}
       <AppHeader email={user.email}>
-        <DeviceSignOutForm>
-          <button type="submit" className="btn-header">
-            <LogOutIcon />
-            <span className="btn-header-label">Salir</span>
-          </button>
-        </DeviceSignOutForm>
+        <Link href={ROUTES.settings} className="btn-header" aria-label="Ajustes">
+          <SettingsIcon />
+          <span className="btn-header-label">Ajustes</span>
+        </Link>
       </AppHeader>
       <main className="panel-main">{children}</main>
     </>
