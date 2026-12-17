@@ -61,7 +61,7 @@ async function navigate(prefetched: Set<string>, link: Locator) {
 }
 
 const skeleton = (page: Page, name: string) => page.locator(`.skeleton[data-skeleton="${name}"]`);
-/** The loading views' visually hidden status (Inicio also has the "Avisos" card's own status, task 017c). */
+/** The loading views' visually hidden status (pages may have their own visible status regions, 017c/017f). */
 const loadingStatus = (page: Page) => page.locator('[role="status"].visually-hidden');
 
 /** Skeleton + one "Cargando…" status while loading, then the content replaces both. */
@@ -140,6 +140,10 @@ test("S1: every listed route shows its skeleton while loading, then the content"
 
   await navigate(prefetched, page.getByRole("link", { name: "Ver vehículos archivados" }));
   await expectSkeletonThenContent(page, "archived", h1(page, "Vehículos archivados"));
+
+  // Task 017f: the header gear → Ajustes.
+  await navigate(prefetched, page.getByRole("banner").getByRole("link", { name: "Ajustes" }));
+  await expectSkeletonThenContent(page, "settings", h1(page, "Ajustes"));
 
   // Skeleton styles live in the stylesheet: nothing inline for the nonce-based CSP to block.
   expect(await page.evaluate(() => (window as unknown as { __cspViolations: string[] }).__cspViolations)).toEqual([]);

@@ -37,8 +37,19 @@ export async function signUpAndConfirm(page: Page, email: string) {
   await expect(page).toHaveURL(/\/panel$/);
 }
 
+/** Opens Ajustes from the header gear (task 017f), unless already there. */
+export async function openSettings(page: Page) {
+  if (new URL(page.url()).pathname !== "/panel/ajustes") {
+    await page.getByRole("banner").getByRole("link", { name: "Ajustes" }).click();
+    await expect(page).toHaveURL(/\/panel\/ajustes$/);
+  }
+  await expect(page.getByRole("heading", { name: "Ajustes", level: 1 })).toBeVisible();
+}
+
+/** "Salir" lives in Ajustes → Cuenta since task 017f (Q21). */
 export async function signOut(page: Page) {
-  await page.getByRole("button", { name: "Salir" }).click();
+  await openSettings(page);
+  await page.getByRole("region", { name: "Cuenta" }).getByRole("button", { name: "Salir" }).click();
   await expect(page).toHaveURL(/\/ingresar$/);
 }
 

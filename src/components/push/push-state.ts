@@ -59,11 +59,13 @@ export function urlBase64ToUint8Array(base64Url: string): Uint8Array<ArrayBuffer
   return bytes;
 }
 
-/** Only what the server stores (the server validates it again). */
-export function subscriptionPayload(json: PushSubscriptionJSON): {
+export interface SubscriptionPayload {
   endpoint: string;
   keys: { p256dh: string; auth: string };
-} {
+}
+
+/** Only what the server stores (the server validates it again). */
+export function subscriptionPayload(json: PushSubscriptionJSON): SubscriptionPayload {
   return {
     endpoint: json.endpoint ?? "",
     keys: { p256dh: json.keys?.p256dh ?? "", auth: json.keys?.auth ?? "" },

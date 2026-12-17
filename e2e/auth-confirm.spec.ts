@@ -1,5 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
-import { openAuthLink, PASSWORD, pressContinue, signUpAndConfirm } from "./helpers/auth";
+import { openAuthLink, PASSWORD, pressContinue, signOut, signUpAndConfirm } from "./helpers/auth";
 import { latestAuthLinkPath, uniqueEmail } from "./helpers/mailpit";
 import { localSupabase } from "./helpers/supabase";
 
@@ -74,7 +74,7 @@ test("a signup link asks to continue, then signs in and shows the account (a, f)
   await pressContinue(page);
   await expect(page).toHaveURL(/\/panel$/);
   await expect(header(page)).toContainText(`Cuenta: ${email}`);
-  await expect(header(page).getByRole("button", { name: "Salir" })).toBeVisible();
+  await expect(header(page).getByRole("link", { name: "Ajustes" })).toBeVisible();
   expect(problems).toEqual([]);
 });
 
@@ -105,8 +105,7 @@ test("signed in, another account's signup link keeps the session (c)", async ({ 
   await expectSignedInAs(page, victim);
 
   // Real behavior: the server had to verify the link to learn its owner, so it is used up now.
-  await page.getByRole("banner").getByRole("button", { name: "Salir" }).click();
-  await expect(page).toHaveURL(/\/ingresar$/);
+  await signOut(page);
   await openAuthLink(page, link);
   await expect(page).toHaveURL(LINK_ERROR);
 });
@@ -122,8 +121,7 @@ test("signed in, another account's recovery link keeps the session (c)", async (
   await expectSessionNotice(page);
   await expectSignedInAs(page, victim);
 
-  await page.getByRole("banner").getByRole("button", { name: "Salir" }).click();
-  await expect(page).toHaveURL(/\/ingresar$/);
+  await signOut(page);
   await openAuthLink(page, link);
   await expect(page).toHaveURL(LINK_ERROR); // used up by the signed-in attempt
 });

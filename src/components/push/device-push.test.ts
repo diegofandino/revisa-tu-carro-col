@@ -1,10 +1,12 @@
 import { afterEach, describe, expect, it, mock } from "bun:test";
 import type { PushActionResult } from "@/server/push/types";
 import {
+  activateDevicePush,
   browserSubscription,
   cleanUpDeviceForSignOut,
   type DeviceSubscription,
   registerServiceWorker,
+  safely,
 } from "./device-push";
 
 const ENDPOINT = "https://web.push.apple.com/fake-device";
@@ -120,5 +122,166 @@ describe("browser wrappers (fake navigator)", () => {
     setNavigator({ serviceWorker: { getRegistration } });
     expect(await browserSubscription()).toBe(subscription);
     expect(getRegistration).toHaveBeenCalledWith("/");
+  });
+});
+
+describe("activateDevicePush (shared by the Ajustes card and the first-run sheet)", () => {
+  const VAPID = "BNcRdreALRFXTkOOUHK1EtK2wtaz5Ry4YfYCA_0QTpQtUbVlUls0VJXg7A8u-Ts1XbjhazAkj7I99e8QcYP7DkM";
+  const KEYS = { p256dh: "p", auth: "a" };
+
+  function browserSub(endpoint = ENDPOINT) {
+    const unsubscribe = mock(async () => true);
+    return { endpoint, unsubscribe, toJSON: () => ({ endpoint, expirationTime: null, keys: KEYS }) };
+  }
+  type Sub = ReturnType<typeof browserSub>;
+
+  function registrationWith(result: Sub | Error) {
+    const subscribe = mock(async (_options: PushSubscriptionOptionsInit) => {
+      if (result instanceof Error) throw result;
+      return result;
+    });
+    return { registration: { pushManager: { subscribe } }, subscribe };
+  }
+
+  it("subscribes with the VAPID key, registers on the server, reports on", async () => {
+    const sub = browserSub();
+    const { registration, subscribe } = registrationWith(sub);
+    const register = mock(async () => ({ ok: true, message: "Avisos activados." }) as PushActionResult);
+    const outcome = await activateDevicePush<Sub>({
+      registration,
+      existing: null,
+      vapidPublicKey: VAPID,
+      register,
+      permission: () => "granted",
+    });
+    expect(outcome).toEqual({ kind: "on", subscription: sub, message: "Avisos activados." });
+    const options = subscribe.mock.calls[0]?.[0];
+    if (!options) throw new Error("subscribe was not called");
+    expect(options.userVisibleOnly).toBe(true);
+    expect((options.applicationServerKey as Uint8Array).length).toBe(65);
+    expect(register).toHaveBeenCalledWith({ endpoint: ENDPOINT, keys: KEYS });
+  });
+
+  it("an existing browser subscription is only registered (no second subscribe)", async () => {
+    const sub = browserSub();
+    const { registration, subscribe } = registrationWith(new Error("must not be called"));
+    const outcome = await activateDevicePush<Sub>({
+      registration,
+      existing: sub,
+      vapidPublicKey: VAPID,
+      register: async () => ({ ok: true }),
+      permission: () => "granted",
+    });
+    expect(outcome).toEqual({ kind: "on", subscription: sub, message: "" });
+    expect(subscribe).not.toHaveBeenCalled();
+  });
+
+  it("a lazy registration getter is awaited", async () => {
+    const sub = browserSub();
+    const { registration } = registrationWith(sub);
+    const outcome = await activateDevicePush<Sub>({
+      registration: async () => registration,
+      existing: null,
+      vapidPublicKey: VAPID,
+      register: async () => ({ ok: true }),
+      permission: () => "granted",
+    });
+    expect(outcome.kind).toBe("on");
+  });
+
+  it("the user denies the iOS dialog: denied, no server call", async () => {
+    const { registration } = registrationWith(new DOMException("denied", "NotAllowedError"));
+    const register = mock(async () => ({ ok: true }) as PushActionResult);
+    const outcome = await activateDevicePush<Sub>({
+      registration,
+      existing: null,
+      vapidPublicKey: VAPID,
+      register,
+      permission: () => "denied",
+    });
+    expect(outcome).toEqual({ kind: "denied" });
+    expect(register).not.toHaveBeenCalled();
+  });
+
+  it("subscribe fails for another reason: generic error", async () => {
+    const { registration } = registrationWith(new Error("push service down"));
+    const outcome = await activateDevicePush<Sub>({
+      registration,
+      existing: null,
+      vapidPublicKey: VAPID,
+      register: async () => ({ ok: true }),
+      permission: () => "default",
+    });
+    expect(outcome).toEqual({
+      kind: "error",
+      subscription: null,
+      message: "No pudimos activar los avisos. Inténtalo de nuevo.",
+    });
+  });
+
+  it("server refuses a new subscription: the browser one is undone (no orphan)", async () => {
+    const sub = browserSub();
+    const { registration } = registrationWith(sub);
+    const outcome = await activateDevicePush<Sub>({
+      registration,
+      existing: null,
+      vapidPublicKey: VAPID,
+      register: async () => ({ ok: false, message: "No pudimos guardar los avisos." }),
+      permission: () => "granted",
+    });
+    expect(outcome).toEqual({ kind: "error", subscription: null, message: "No pudimos guardar los avisos." });
+    expect(sub.unsubscribe).toHaveBeenCalledTimes(1);
+  });
+
+  it("server refuses an existing subscription: it is kept", async () => {
+    const sub = browserSub();
+    const { registration } = registrationWith(sub);
+    const outcome = await activateDevicePush<Sub>({
+      registration,
+      existing: sub,
+      vapidPublicKey: VAPID,
+      register: async () => ({ ok: false, message: "x" }),
+      permission: () => "granted",
+    });
+    expect(outcome).toEqual({ kind: "error", subscription: sub, message: "x" });
+    expect(sub.unsubscribe).not.toHaveBeenCalled();
+  });
+
+  it("network failure of the Server Action becomes an error result", async () => {
+    const sub = browserSub();
+    sub.unsubscribe.mockImplementation(async () => {
+      throw new Error("also offline");
+    });
+    const { registration } = registrationWith(sub);
+    const outcome = await activateDevicePush<Sub>({
+      registration,
+      existing: null,
+      vapidPublicKey: VAPID,
+      register: async () => {
+        throw new TypeError("Load failed");
+      },
+      permission: () => "granted",
+    });
+    expect(outcome).toEqual({
+      kind: "error",
+      subscription: null,
+      message: "No pudimos activar los avisos. Inténtalo de nuevo.",
+    });
+  });
+});
+
+describe("safely", () => {
+  it("passes results through and turns a throw into the given message", async () => {
+    expect(await safely(async () => ({ ok: true }))).toEqual({ ok: true });
+    expect(
+      await safely(async () => {
+        throw new Error("offline");
+      }),
+    ).toEqual({ ok: false, message: "No pudimos conectarnos. Revisa tu conexión e inténtalo de nuevo." });
+    expect(
+      await safely(async () => {
+        throw new Error("offline");
+      }, "otro"),
+    ).toEqual({ ok: false, message: "otro" });
   });
 });

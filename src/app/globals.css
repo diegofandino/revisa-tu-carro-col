@@ -139,7 +139,7 @@
     padding-bottom: 0.5rem;
     padding-left: max(1rem, env(safe-area-inset-left, 0px));
 
-    & > form {
+    & > :is(form, a) {
       flex: none;
     }
   }
@@ -193,6 +193,7 @@
     color: inherit;
     font: inherit;
     font-weight: 600;
+    text-decoration: none;
 
     & svg {
       flex: none;
@@ -1251,21 +1252,65 @@
   }
 }
 
-/* "Avisos" card at the bottom of Inicio (task 017c). Fits 320–430 px: everything stacks. */
+/*
+ * Ajustes page (task 017f): one card per section (Avisos, Cuenta; more can follow). The "Avisos"
+ * contents come from the 017c card. Fits 320–430 px: everything stacks.
+ */
 @layer components {
-  .push-card {
+  .settings-list {
+    display: flex;
+    flex-direction: column;
+    gap: 1.25rem;
+    margin-block-start: 1rem;
+    max-inline-size: 40rem;
+  }
+
+  .settings-section {
     display: flex;
     flex-direction: column;
     gap: 0.75rem;
-    margin-block-start: 2rem;
     padding: 1rem;
     border: 1px solid var(--border-subtle);
     border-radius: 0.75rem;
     background-color: var(--surface-raised);
-    max-inline-size: 40rem;
 
     & .section-title:focus-visible {
       outline-offset: 2px;
+    }
+  }
+
+  .settings-section-lead {
+    color: var(--fg-muted);
+    max-inline-size: 60ch;
+  }
+
+  .settings-account {
+    display: flex;
+    flex-direction: column;
+    min-inline-size: 0;
+  }
+
+  .settings-account-label {
+    font-size: 0.875rem;
+    color: var(--fg-muted);
+  }
+
+  .settings-account-email {
+    font-weight: 600;
+    overflow-wrap: anywhere;
+  }
+
+  .settings-sign-out > button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    inline-size: 100%;
+
+    & svg {
+      flex: none;
+      inline-size: 1.25rem;
+      block-size: 1.25rem;
     }
   }
 
@@ -1293,5 +1338,72 @@
     & > button {
       flex: 1 1 12rem;
     }
+  }
+}
+
+/*
+ * First-run notifications sheet on Inicio (task 017f): a native modal <dialog> pinned to the bottom,
+ * clear of the home indicator and the side insets. Entry only: Safari cannot keep a closing dialog in
+ * the top layer (no `overlay`), so it closes at once. Movement only without reduced motion.
+ */
+@layer components {
+  .sheet-dialog {
+    inline-size: 100%;
+    max-inline-size: min(100%, 32rem);
+    max-block-size: calc(100dvh - max(1rem, env(safe-area-inset-top, 0px)));
+    margin: auto auto 0;
+    padding-top: 1.5rem;
+    padding-right: max(1rem, env(safe-area-inset-right, 0px));
+    padding-bottom: max(1.5rem, env(safe-area-inset-bottom, 0px));
+    padding-left: max(1rem, env(safe-area-inset-left, 0px));
+    border: 1px solid var(--border-subtle);
+    border-block-end: 0;
+    border-radius: 1rem 1rem 0 0;
+    background-color: var(--surface-raised);
+    color: var(--fg);
+  }
+
+  .sheet-dialog[open] {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+    opacity: 1;
+    transition: opacity 0.25s ease-out;
+
+    @starting-style {
+      opacity: 0;
+    }
+
+    @media (prefers-reduced-motion: no-preference) {
+      transform: translateY(0);
+      transition:
+        opacity 0.25s ease-out,
+        transform 0.3s ease-out;
+
+      @starting-style {
+        transform: translateY(100%);
+      }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      transition-duration: 0.1s;
+    }
+
+    &::backdrop {
+      transition: background-color 0.25s ease-out;
+
+      @starting-style {
+        background-color: transparent;
+      }
+    }
+
+    & form > button {
+      inline-size: 100%;
+    }
+  }
+
+  .sheet-text {
+    color: var(--fg);
+    max-inline-size: 60ch;
   }
 }

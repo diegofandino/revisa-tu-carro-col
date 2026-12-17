@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { DueListCompact } from "@/components/due/due-list";
-import { PushCard } from "@/components/push/push-card";
+import { FirstRunSheet } from "@/components/push/first-run-sheet";
 import { VehicleCard } from "@/components/vehicles/vehicle-card";
 import { APP_NAME } from "@/constants/app";
 import { ROUTES } from "@/constants/routes";
@@ -17,10 +17,7 @@ import { vehiclePath } from "@/server/vehicles/paths";
 
 export const metadata: Metadata = { title: `Mis vehículos | ${APP_NAME}` };
 
-/**
- * Upper bound (seconds) for this page and its Server Actions, incl. "Enviar aviso de prueba"
- * (task 017c, review F4): the test send has a 15 s overall deadline plus a few database calls.
- */
+/** Upper bound (seconds) for this page and its Server Actions (the first-run sheet subscribes here). */
 export const maxDuration = 30;
 
 /** Most urgent maintenances shown per vehicle card. */
@@ -100,8 +97,9 @@ export default async function PanelPage() {
         <Link href={ROUTES.archivedVehicles}>Ver vehículos archivados</Link>
       </p>
 
-      {/* Task 017c (Q15): hidden entirely when the server has no complete VAPID config (fail safe). */}
-      {vapidPublicKey ? <PushCard vapidPublicKey={vapidPublicKey} /> : null}
+      {/* Task 017f: the "Avisos" card moved to Ajustes; only the first-run offer stays here. Not rendered
+          at all when the server has no complete VAPID config (fail safe). */}
+      {vapidPublicKey ? <FirstRunSheet vapidPublicKey={vapidPublicKey} /> : null}
     </>
   );
 }

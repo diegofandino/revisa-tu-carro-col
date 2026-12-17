@@ -1,6 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState, useTransition } from "react";
+import { SETTINGS_SECTION_IDS } from "@/components/settings/constants/sections";
+import { SettingsSection } from "@/components/settings/settings-section";
 import { APP_NAME } from "@/constants/app";
 import {
   pushStatusAction,
@@ -8,28 +10,9 @@ import {
   subscribePushAction,
   unsubscribePushAction,
 } from "@/server/push/actions";
-import type { PushActionResult } from "@/server/push/types";
-import { registerServiceWorker } from "./device-push";
-import {
-  cardState,
-  detectPushEnvironment,
-  type PushCardState,
-  subscriptionPayload,
-  urlBase64ToUint8Array,
-} from "./push-state";
-
-const ACTIVATE_FAILED = "No pudimos activar los avisos. Inténtalo de nuevo.";
-const DEACTIVATE_FAILED = "No pudimos desactivar los avisos. Revisa tu conexión e inténtalo de nuevo.";
-const NETWORK_FAILED = "No pudimos conectarnos. Revisa tu conexión e inténtalo de nuevo.";
-
-/** A Server Action call that never throws: a network failure becomes an error result. */
-async function safely(call: () => Promise<PushActionResult>, message = NETWORK_FAILED): Promise<PushActionResult> {
-  try {
-    return await call();
-  } catch {
-    return { ok: false, message };
-  }
-}
+import { DEVICE_PUSH_MESSAGES } from "./constants/messages";
+import { activateDevicePush, registerServiceWorker, safely } from "./device-push";
+import { cardState, detectPushEnvironment, type PushCardState } from "./push-state";
 
 interface Status {
   tone: "success" | "error";
@@ -37,10 +20,10 @@ interface Status {
 }
 
 /**
- * "Avisos" card (task 017c, Q15: bottom of Inicio). Permission is requested only after a tap on
- * "Activar avisos" (iOS rule). The server re-validates everything; this card only reflects state.
+ * "Avisos" section of Ajustes (task 017c card, moved by 017f). Permission is requested only after a
+ * tap on "Activar avisos" (iOS rule). The server re-validates everything; this only reflects state.
  */
-export function PushCard({ vapidPublicKey }: { vapidPublicKey: string }) {
+export function PushCard({ vapidPublicKey, description }: { vapidPublicKey: string; description?: string }) {
   const [state, setState] = useState<PushCardState>("checking");
   const [status, setStatus] = useState<Status | null>(null);
   const [pending, startTransition] = useTransition();
@@ -92,35 +75,23 @@ export function PushCard({ vapidPublicKey }: { vapidPublicKey: string }) {
   const activate = () =>
     startTransition(async () => {
       setStatus(null);
-      let created = false;
-      let sub = subscription.current;
-      try {
-        const reg = registration.current ?? (await navigator.serviceWorker.ready);
-        if (!sub) {
-          // First await after the tap, so Safari still sees the user gesture.
-          sub = await reg.pushManager.subscribe({
-            userVisibleOnly: true,
-            applicationServerKey: urlBase64ToUint8Array(vapidPublicKey),
-          });
-          created = true;
-        }
-      } catch {
-        if (Notification.permission === "denied") settle("denied", null);
-        else setStatus({ tone: "error", text: ACTIVATE_FAILED });
+      const outcome = await activateDevicePush({
+        registration: registration.current ?? (() => navigator.serviceWorker.ready),
+        existing: subscription.current,
+        vapidPublicKey,
+        register: subscribePushAction,
+        permission: () => Notification.permission,
+      });
+      if (outcome.kind === "denied") {
+        settle("denied", null);
         return;
       }
-      subscription.current = sub;
-      const payload = subscriptionPayload(sub.toJSON());
-      const result = await safely(() => subscribePushAction(payload), ACTIVATE_FAILED);
-      if (!result.ok) {
-        if (created) {
-          await sub.unsubscribe().catch(() => false);
-          subscription.current = null;
-        }
-        setStatus({ tone: "error", text: result.message });
+      subscription.current = outcome.subscription;
+      if (outcome.kind === "error") {
+        setStatus({ tone: "error", text: outcome.message });
         return;
       }
-      settle("on", { tone: "success", text: result.message ?? "" });
+      settle("on", { tone: "success", text: outcome.message });
     });
 
   const deactivate = () =>
@@ -134,7 +105,7 @@ export function PushCard({ vapidPublicKey }: { vapidPublicKey: string }) {
       // Server first (review F3): if the row cannot be deleted, the browser stays subscribed and the
       // card stays "on", so no orphan row keeps receiving notices for a device that looks off.
       const endpoint = sub.endpoint;
-      const result = await safely(() => unsubscribePushAction(endpoint), DEACTIVATE_FAILED);
+      const result = await safely(() => unsubscribePushAction(endpoint), DEVICE_PUSH_MESSAGES.deactivateFailed);
       if (!result.ok) {
         setStatus({ tone: "error", text: result.message });
         return;
@@ -152,11 +123,12 @@ export function PushCard({ vapidPublicKey }: { vapidPublicKey: string }) {
     });
 
   return (
-    <section className="push-card" aria-labelledby="push-card-title">
-      <h2 id="push-card-title" className="section-title" ref={heading} tabIndex={-1}>
-        Avisos
-      </h2>
-
+    <SettingsSection
+      id={SETTINGS_SECTION_IDS.notifications}
+      title="Avisos"
+      description={description}
+      headingRef={heading}
+    >
       {state === "checking" ? <p className="push-card-text">Revisando este dispositivo…</p> : null}
 
       {state === "unsupported" ? (
@@ -167,7 +139,7 @@ export function PushCard({ vapidPublicKey }: { vapidPublicKey: string }) {
             <li>
               Toca <strong>Compartir</strong> y elige <strong>Agregar a inicio</strong>.
             </li>
-            <li>Abre la app desde el ícono y vuelve a esta sección.</li>
+            <li>Abre la app desde el ícono y vuelve a Ajustes.</li>
           </ol>
         </>
       ) : null}
@@ -240,6 +212,6 @@ export function PushCard({ vapidPublicKey }: { vapidPublicKey: string }) {
           </p>
         ) : null}
       </div>
-    </section>
+    </SettingsSection>
   );
 }
