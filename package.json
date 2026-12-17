@@ -10,11 +10,12 @@
     "typecheck": "next typegen && tsc --noEmit",
     "test": "bun test",
     "test:coverage": "bun test --coverage",
+    "test:integration": "scripts/with-local-supabase.sh env NOTIFICATIONS_IT=1 bun test src/server/notifications/run.integration.test.ts",
     "test:e2e": "scripts/with-local-supabase.sh playwright test",
     "icons": "bun scripts/generate-icons.ts",
     "format": "biome format --write",
     "db:reset": "supabase db reset",
-    "db:test": "supabase test db && ./supabase/tests/concurrency/vehicle_limit.sh && ./supabase/tests/concurrency/notifications.sh",
+    "db:test": "supabase test db && ./supabase/tests/concurrency/vehicle_limit.sh && ./supabase/tests/concurrency/notifications.sh && bun run test:integration",
     "db:advisors": "supabase db advisors",
     "test:walkthrough": "rm -rf e2e-screenshots/walkthrough && scripts/with-local-supabase.sh playwright test e2e/walkthrough.spec.ts"
   },

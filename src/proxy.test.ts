@@ -67,3 +67,31 @@ describe("proxy matcher (task 017c)", () => {
     expect(matches("/panel/sw.js")).toBe(true);
   });
 });
+
+describe("proxy matcher (task 017d)", () => {
+  const matches = (url: string) => unstable_doesMiddlewareMatch({ config, url });
+
+  it("skips the job route (called by Vercel without a session; it checks CRON_SECRET itself)", () => {
+    expect(matches("/api/jobs/notifications-daily")).toBe(false);
+  });
+
+  it("still runs for look-alike paths", () => {
+    expect(matches("/api/jobsx")).toBe(true);
+    expect(matches("/panel/api/jobs/x")).toBe(true);
+  });
+
+  it("the job route is never redirected by the auth rules either", async () => {
+    const { routeRedirect } = await import("@/lib/routing/route-redirect");
+    expect(routeRedirect("/api/jobs/notifications-daily", "", false)).toBeNull();
+    expect(routeRedirect("/api/jobs/notifications-daily", "", true)).toBeNull();
+  });
+
+  it("the static security headers (next.config) still apply to every path, the job route included", async () => {
+    const { default: nextConfig } = await import("../next.config");
+    const rules = (await nextConfig.headers?.()) ?? [];
+    const all = rules.find((r) => r.source === "/(.*)");
+    expect(all?.headers.map((h) => h.key)).toEqual(
+      expect.arrayContaining(["X-Content-Type-Options", "X-Frame-Options", "Referrer-Policy"]),
+    );
+  });
+});

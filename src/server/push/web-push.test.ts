@@ -70,6 +70,21 @@ describe("sendPush", () => {
     expect(options).toEqual({ vapidDetails: vapid, TTL: 3600, urgency: "normal", timeout: 10_000 });
   });
 
+  it("accepts a TTL and a Topic for the daily job (017d)", async () => {
+    next = async () => ({ statusCode: 201 });
+    expect(await sendPush(target, payload, vapid, { ttlSeconds: 86_400, topic: "abc_DEF-123" })).toEqual({
+      status: "sent",
+    });
+    const [, , options] = calls[0] as [unknown, string, Record<string, unknown>];
+    expect(options).toEqual({
+      vapidDetails: vapid,
+      TTL: 86_400,
+      urgency: "normal",
+      timeout: 10_000,
+      topic: "abc_DEF-123",
+    });
+  });
+
   it("maps a 410 to gone and other errors to failed", async () => {
     next = async () => Promise.reject(new FakeWebPushError(410));
     expect(await sendPush(target, payload, vapid)).toEqual({ status: "gone" });

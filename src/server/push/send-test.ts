@@ -1,6 +1,5 @@
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { pushEndpointSchema } from "@/lib/validation/push";
 import {
   claimPushTestSend,
   deleteOwnPushSubscriptionById,
@@ -8,9 +7,10 @@ import {
 } from "@/server/repositories/push-subscriptions";
 import { PUSH_MESSAGES } from "./constants/messages";
 import { TEST_PUSH_PAYLOAD, TEST_SEND_DEADLINE_MS } from "./constants/test-push";
+import { sendToDevices } from "./send-many";
 import type { PushActionResult } from "./types";
 import type { VapidConfig } from "./vapid";
-import type { PushSendOutcome, sendPush } from "./web-push";
+import type { sendPush } from "./web-push";
 
 export interface SendTestPushDeps {
   supabase: SupabaseClient;
@@ -44,19 +44,8 @@ export async function sendTestPush({
   if (!claim.ok) return { ok: false, message: PUSH_MESSAGES.testFailed };
   if (!claim.value) return { ok: false, message: PUSH_MESSAGES.rateLimited };
 
-  // SSRF guard (review F4): the stored endpoint is re-checked against the same host allowlist before
-  // the server POSTs to it, even though the table CHECK enforces it too.
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const deadline = new Promise<PushSendOutcome>((resolve) => {
-    timer = setTimeout(() => resolve({ status: "failed", code: "deadline" }), deadlineMs);
-  });
-  const outcomes = await Promise.all(
-    subscriptions.value.map((subscription) =>
-      pushEndpointSchema.safeParse(subscription.endpoint).success
-        ? Promise.race([send(subscription, TEST_PUSH_PAYLOAD, vapid), deadline])
-        : Promise.resolve<PushSendOutcome>({ status: "failed", code: "invalid_endpoint" }),
-    ),
-  ).finally(() => clearTimeout(timer));
+  // Parallel, one overall deadline, endpoints re-validated before any POST (review F4).
+  const outcomes = await sendToDevices(subscriptions.value, TEST_PUSH_PAYLOAD, vapid, send, deadlineMs);
 
   let sent = 0;
   let gone = 0;

@@ -1,5 +1,6 @@
 import { createECDH } from "node:crypto";
 import { defineConfig, devices } from "@playwright/test";
+import { E2E_CRON_SECRET } from "./e2e/constants/cron";
 
 const port = 3100;
 
@@ -45,6 +46,9 @@ export default defineConfig({
       NEXT_PUBLIC_VAPID_PUBLIC_KEY: vapid.publicKey,
       VAPID_PRIVATE_KEY: vapid.privateKey,
       VAPID_SUBJECT: "mailto:no-reply@example.test",
+      // Obviously fake, e2e only (task 017d): the job route's auth gate. No job secret is set, so an
+      // authorized call stops at `job_secret_missing` without touching the database.
+      CRON_SECRET: E2E_CRON_SECRET,
     },
   },
 });
