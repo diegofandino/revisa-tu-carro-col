@@ -50,3 +50,20 @@ describe("proxy Server-Timing header", () => {
     expect(redirect.headers.get("Server-Timing")).toMatch(/^proxy-auth;dur=\d+\.\d$/);
   });
 });
+
+const { unstable_doesMiddlewareMatch } = await import("next/experimental/testing/server");
+const { config } = await import("./proxy");
+
+describe("proxy matcher (task 017c)", () => {
+  const matches = (url: string) => unstable_doesMiddlewareMatch({ config, url });
+
+  it("skips the static service worker (no nonce CSP, no session work)", () => {
+    expect(matches("/sw.js")).toBe(false);
+  });
+
+  it("still runs for pages, including look-alike paths", () => {
+    expect(matches("/panel")).toBe(true);
+    expect(matches("/sw.json")).toBe(true);
+    expect(matches("/panel/sw.js")).toBe(true);
+  });
+});

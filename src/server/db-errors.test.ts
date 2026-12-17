@@ -175,3 +175,11 @@ describe("dbErrorMessage — service records", () => {
     expect(dbErrorMessage(error)).toBe(expected);
   });
 });
+
+describe("dbErrorMessage — push subscriptions (task 017c)", () => {
+  it("per-user device limit, with the limit from the trigger detail", () => {
+    expect(dbErrorMessage({ code: "P0001", message: "push_subscription_limit_reached", details: "limit=10" })).toBe(
+      "Ya tienes avisos activados en 10 dispositivos. Desactiva uno para activar este.",
+    );
+  });
+});

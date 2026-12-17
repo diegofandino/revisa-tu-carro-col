@@ -1250,3 +1250,48 @@
     opacity: 0.5;
   }
 }
+
+/* "Avisos" card at the bottom of Inicio (task 017c). Fits 320–430 px: everything stacks. */
+@layer components {
+  .push-card {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+    margin-block-start: 2rem;
+    padding: 1rem;
+    border: 1px solid var(--border-subtle);
+    border-radius: 0.75rem;
+    background-color: var(--surface-raised);
+    max-inline-size: 40rem;
+
+    & .section-title:focus-visible {
+      outline-offset: 2px;
+    }
+  }
+
+  .push-card-text {
+    color: var(--fg);
+    max-inline-size: 60ch;
+  }
+
+  /* Tailwind's preflight removes list markers; Safari then drops list semantics, so restore them. */
+  .push-steps {
+    list-style: decimal;
+    padding-inline-start: 1.25rem;
+    color: var(--fg);
+
+    & li + li {
+      margin-block-start: 0.25rem;
+    }
+  }
+
+  .push-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+
+    & > button {
+      flex: 1 1 12rem;
+    }
+  }
+}

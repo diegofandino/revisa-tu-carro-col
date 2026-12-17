@@ -1,3 +1,4 @@
+import { createECDH } from "node:crypto";
 import { defineConfig, devices } from "@playwright/test";
 
 const port = 3100;
@@ -7,6 +8,19 @@ function requiredEnv(name: string): string {
   if (!value) throw new Error(`${name} is not set. Run e2e tests with: bun run test:e2e (uses local Supabase).`);
   return value;
 }
+
+/**
+ * Throwaway VAPID pair for the e2e server only (task 017c), generated in memory on each run: the push
+ * card needs a configured server, and e2e never sends a real push. Never written to disk or logged.
+ */
+function throwawayVapid() {
+  const ecdh = createECDH("prime256v1");
+  ecdh.generateKeys();
+  const privateKey = ecdh.getPrivateKey();
+  const padded = Buffer.concat([Buffer.alloc(32 - privateKey.length), privateKey]);
+  return { publicKey: ecdh.getPublicKey().toString("base64url"), privateKey: padded.toString("base64url") };
+}
+const vapid = throwawayVapid();
 
 export default defineConfig({
   testDir: "./e2e",
@@ -28,6 +42,9 @@ export default defineConfig({
     env: {
       NEXT_PUBLIC_SUPABASE_URL: requiredEnv("NEXT_PUBLIC_SUPABASE_URL"),
       NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: requiredEnv("NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY"),
+      NEXT_PUBLIC_VAPID_PUBLIC_KEY: vapid.publicKey,
+      VAPID_PRIVATE_KEY: vapid.privateKey,
+      VAPID_SUBJECT: "mailto:no-reply@example.test",
     },
   },
 });
