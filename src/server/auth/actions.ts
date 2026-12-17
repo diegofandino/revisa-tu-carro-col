@@ -7,7 +7,10 @@ import { createIsolatedAuthClient } from "@/lib/supabase/isolated";
 import { createClient } from "@/lib/supabase/server";
 import { fieldErrorsFrom, recoverSchema, resetPasswordSchema, signInSchema, signUpSchema } from "@/lib/validation/auth";
 import { confirmMode, parseConfirmParams } from "@/lib/validation/auth-confirm";
+import { pushEndpointSchema } from "@/lib/validation/push";
+import { deleteOwnPushSubscription } from "@/server/repositories/push-subscriptions";
 import { SESSION_LINK_NOTICE } from "./constants/confirm";
+import { PUSH_ENDPOINT_FIELD } from "./constants/sign-out";
 import { authErrorMessage, isRateLimit } from "./errors";
 import type { AuthFormState } from "./form-state";
 
@@ -91,8 +94,22 @@ export async function updatePassword(_prev: AuthFormState, formData: FormData): 
   redirect(ROUTES.dashboard);
 }
 
-export async function signOut(): Promise<void> {
+/**
+ * Signs out. When the browser sends this device's push endpoint (it unsubscribed the device first,
+ * task 017c Q14), the caller's own row for it is deleted while the session is still valid, so a
+ * shared phone stops receiving the previous user's notices. RLS limits the delete to own rows.
+ */
+export async function signOut(formData?: FormData): Promise<void> {
   const supabase = await createClient();
+  const endpoint = pushEndpointSchema.safeParse(formData?.get(PUSH_ENDPOINT_FIELD));
+  if (endpoint.success) {
+    const { data } = await supabase.auth.getClaims();
+    const userId = data?.claims?.sub;
+    if (userId) {
+      const removed = await deleteOwnPushSubscription(supabase, userId, endpoint.data);
+      if (!removed.ok) console.warn("auth/sign-out: could not delete this device's push subscription");
+    }
+  }
   await supabase.auth.signOut({ scope: "local" });
   redirect(ROUTES.signIn);
 }

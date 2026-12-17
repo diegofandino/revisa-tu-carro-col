@@ -3,7 +3,10 @@
 # `supabase start`):
 #   1. two concurrent notifications_claim_retries never return the same row (SKIP LOCKED + lease);
 #   2. two concurrent inserts of the 10th/11th push subscription of one user end with exactly 10;
-#   3. two concurrent notifications_reserve with the same key return exactly one id.
+#   3. two concurrent notifications_reserve with the same key return exactly one id;
+#   4. (017c) two users registering the same endpoint at once: one row, owned by one of them, both
+#      calls succeed, and neither user's other device is deleted;
+#   5. (017c) two concurrent claim_push_test_send calls by one user: exactly one gets true.
 # The job secret is an obviously fake test value; its hash is removed afterwards.
 set -euo pipefail
 
@@ -23,6 +26,11 @@ USER_ID=$(psql_db -c "insert into auth.users (id, instance_id, aud, role, email,
   values (gen_random_uuid(), '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated',
   'concurrency-' || gen_random_uuid() || '@example.test', '', now(), '{}', '{}', now(), now()) returning id;" | head -1)
 ACCOUNT_ID=$(psql_db -c "select account_id from public.account_members where user_id = '$USER_ID';")
+USER2_ID=$(psql_db -c "insert into auth.users (id, instance_id, aud, role, email, encrypted_password, email_confirmed_at,
+  raw_app_meta_data, raw_user_meta_data, created_at, updated_at)
+  values (gen_random_uuid(), '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated',
+  'concurrency-' || gen_random_uuid() || '@example.test', '', now(), '{}', '{}', now(), now()) returning id;" | head -1)
+ACCOUNT2_ID=$(psql_db -c "select account_id from public.account_members where user_id = '$USER2_ID';")
 # 't' only when this run inserted the hash, so cleanup never removes a hash it did not create.
 ADDED_SECRET=$(psql_db -c "with ins as (insert into private.job_secrets (secret_hash)
   values (extensions.digest(convert_to('$SECRET', 'UTF8'), 'sha256')) on conflict do nothing returning 1)
@@ -32,7 +40,8 @@ OUT_A=$(mktemp)
 OUT_B=$(mktemp)
 cleanup() {
   rm -f "$OUT_A" "$OUT_B"
-  psql_db -c "delete from public.accounts where id = '$ACCOUNT_ID'; delete from auth.users where id = '$USER_ID';" >/dev/null
+  psql_db -c "delete from public.accounts where id in ('$ACCOUNT_ID', '$ACCOUNT2_ID');
+    delete from auth.users where id in ('$USER_ID', '$USER2_ID');" >/dev/null
   if [[ "$ADDED_SECRET" == "t" ]]; then
     psql_db -c "delete from private.job_secrets where secret_hash = extensions.digest(convert_to('$SECRET', 'UTF8'), 'sha256');" >/dev/null
   fi
@@ -146,6 +155,62 @@ if [[ "$RESERVED_IDS" == "1" && "$RESERVED_NULL" == "1" && "$LOG_ROWS" == "1" ]]
   report yes "concurrent reserve with the same key: exactly one id, the other call got null, one log row"
 else
   report no "reserve: expected 1 id + 1 null + 1 row, got ids=$RESERVED_IDS nulls=$RESERVED_NULL rows=$LOG_ROWS"
+fi
+
+# ---------- 4. (017c) two users register the same endpoint at once ----------
+# Each user first gets one other device; then both register the shared endpoint in parallel and keep
+# their transaction open, so the second one has to wait for the first (advisory lock on the endpoint).
+SHARED="https://web.push.apple.com/concurrency-shared-$USER_ID"
+psql_db -c "delete from public.push_subscriptions where user_id in ('$USER_ID', '$USER2_ID');" >/dev/null
+for uid in "$USER_ID" "$USER2_ID"; do
+  psql_db >/dev/null <<SQL
+begin;
+select set_config('request.jwt.claims', '{"sub":"$uid","role":"authenticated"}', true);
+set local role authenticated;
+select public.register_push_subscription('https://web.push.apple.com/concurrency-other-$uid', '$P256DH', '$AUTHKEY');
+commit;
+SQL
+done
+
+run_pair <<SQL
+begin;
+select set_config('request.jwt.claims',
+  json_build_object('sub', case '@S@' when 'A' then '$USER_ID' else '$USER2_ID' end, 'role', 'authenticated')::text, true);
+set local role authenticated;
+select 'registered=' || public.register_push_subscription('$SHARED', '$P256DH', '$AUTHKEY');
+select pg_sleep(1);
+commit;
+SQL
+
+REGISTERED=$(cat "$OUT_A" "$OUT_B" | grep -cE '^registered=[0-9a-f-]{36}$' || true)
+SHARED_ROWS=$(psql_db -c "select count(*) from public.push_subscriptions where endpoint = '$SHARED';")
+SHARED_OWNER_OK=$(psql_db -c "select count(*) from public.push_subscriptions
+  where endpoint = '$SHARED' and user_id in ('$USER_ID', '$USER2_ID');")
+OTHERS=$(psql_db -c "select count(*) from public.push_subscriptions
+  where endpoint in ('https://web.push.apple.com/concurrency-other-$USER_ID', 'https://web.push.apple.com/concurrency-other-$USER2_ID');")
+if [[ "$REGISTERED" == "2" && "$SHARED_ROWS" == "1" && "$SHARED_OWNER_OK" == "1" && "$OTHERS" == "2" ]]; then
+  report yes "concurrent register of one endpoint by two users: both calls ok, one row owned by one of them, other devices kept"
+else
+  report no "register race: expected 2 ok calls, 1 shared row of one of the users, 2 other devices; got ok=$REGISTERED rows=$SHARED_ROWS owner_ok=$SHARED_OWNER_OK others=$OTHERS"
+fi
+
+# ---------- 5. (017c) test-notification rate limit under concurrency ----------
+psql_db -c "delete from private.push_test_sends where user_id = '$USER_ID';" >/dev/null
+run_pair <<SQL
+begin;
+select set_config('request.jwt.claims', '{"sub":"$USER_ID","role":"authenticated"}', true);
+set local role authenticated;
+select 'claimed=' || public.claim_push_test_send();
+select pg_sleep(1);
+commit;
+SQL
+
+CLAIMED_TRUE=$(cat "$OUT_A" "$OUT_B" | grep -c '^claimed=true$' || true)
+CLAIMED_FALSE=$(cat "$OUT_A" "$OUT_B" | grep -c '^claimed=false$' || true)
+if [[ "$CLAIMED_TRUE" == "1" && "$CLAIMED_FALSE" == "1" ]]; then
+  report yes "concurrent claim_push_test_send by one user: exactly one true, the other false"
+else
+  report no "test-send claim race: expected 1 true + 1 false, got true=$CLAIMED_TRUE false=$CLAIMED_FALSE"
 fi
 
 exit "$FAILED"

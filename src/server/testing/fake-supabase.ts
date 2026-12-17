@@ -7,6 +7,11 @@ export interface FakeResult {
   count?: number | null;
 }
 
+export interface RecordedRpc {
+  fn: string;
+  args: unknown;
+}
+
 export interface RecordedQuery {
   table: string;
   calls: [method: string, args: unknown[]][];
@@ -19,7 +24,13 @@ export interface RecordedQuery {
  */
 export function fakeSupabase(responses: Record<string, FakeResult[]> = {}) {
   const queries: RecordedQuery[] = [];
+  const rpcs: RecordedRpc[] = [];
   const client = {
+    /** Resolves to the next queued result under `rpc:<fn>` (or `{ data: null, error: null }`). */
+    rpc(fn: string, args?: unknown) {
+      rpcs.push({ fn, args });
+      return Promise.resolve(responses[`rpc:${fn}`]?.shift() ?? { data: null, error: null });
+    },
     from(table: string) {
       const query: RecordedQuery = { table, calls: [] };
       queries.push(query);
@@ -42,7 +53,7 @@ export function fakeSupabase(responses: Record<string, FakeResult[]> = {}) {
       return builder;
     },
   };
-  return { client: client as unknown as SupabaseClient, queries };
+  return { client: client as unknown as SupabaseClient, queries, rpcs };
 }
 
 /** The arguments of each call to `method` in a recorded query. */

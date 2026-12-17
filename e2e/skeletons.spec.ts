@@ -61,6 +61,8 @@ async function navigate(prefetched: Set<string>, link: Locator) {
 }
 
 const skeleton = (page: Page, name: string) => page.locator(`.skeleton[data-skeleton="${name}"]`);
+/** The loading views' visually hidden status (Inicio also has the "Avisos" card's own status, task 017c). */
+const loadingStatus = (page: Page) => page.locator('[role="status"].visually-hidden');
 
 /** Skeleton + one "Cargando…" status while loading, then the content replaces both. */
 async function expectSkeletonThenContent(page: Page, name: string, content: Locator) {
@@ -73,7 +75,7 @@ async function expectSkeletonThenContent(page: Page, name: string, content: Loca
   await expect(page.getByRole("status")).toHaveText(/^Cargando… ?$/);
   await expect(content).toBeVisible();
   await expect(page.locator(".skeleton")).toHaveCount(0);
-  await expect(page.getByRole("status")).toHaveCount(0);
+  await expect(loadingStatus(page)).toHaveCount(0);
 }
 
 const h1 = (page: Page, name: string) => page.getByRole("heading", { name, exact: true, level: 1 });

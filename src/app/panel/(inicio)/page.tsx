@@ -1,12 +1,14 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { DueListCompact } from "@/components/due/due-list";
+import { PushCard } from "@/components/push/push-card";
 import { VehicleCard } from "@/components/vehicles/vehicle-card";
 import { APP_NAME } from "@/constants/app";
 import { ROUTES } from "@/constants/routes";
 import { todayInBogota } from "@/domain/maintenance/dates";
 import { sumCounts } from "@/domain/maintenance/vehicle-due";
 import { summaryLine } from "@/lib/format-due";
+import { pushPublicKey } from "@/server/push/vapid";
 import { listActiveVehicles } from "@/server/repositories/vehicles";
 import { timed } from "@/server/timing/timed";
 import { loadVehiclesDue } from "@/server/vehicles/due";
@@ -14,6 +16,12 @@ import { loadCurrentAccount, loadDashboardContext } from "@/server/vehicles/load
 import { vehiclePath } from "@/server/vehicles/paths";
 
 export const metadata: Metadata = { title: `Mis vehículos | ${APP_NAME}` };
+
+/**
+ * Upper bound (seconds) for this page and its Server Actions, incl. "Enviar aviso de prueba"
+ * (task 017c, review F4): the test send has a 15 s overall deadline plus a few database calls.
+ */
+export const maxDuration = 30;
 
 /** Most urgent maintenances shown per vehicle card. */
 const TOP_ITEMS = 3;
@@ -35,6 +43,7 @@ export default async function PanelPage() {
   );
   const dues = vehicles.map((v) => dueByVehicle.get(v.id)).filter((d) => d !== undefined);
   const summary = summaryLine(sumCounts(dues.map((d) => d.counts)));
+  const vapidPublicKey = pushPublicKey();
 
   return (
     <>
@@ -90,6 +99,9 @@ export default async function PanelPage() {
       <p className="auth-links">
         <Link href={ROUTES.archivedVehicles}>Ver vehículos archivados</Link>
       </p>
+
+      {/* Task 017c (Q15): hidden entirely when the server has no complete VAPID config (fail safe). */}
+      {vapidPublicKey ? <PushCard vapidPublicKey={vapidPublicKey} /> : null}
     </>
   );
 }

@@ -22,6 +22,17 @@ const nextConfig: NextConfig = {
       // The email-link page carries a one-time token in its URL: never send it as a referrer.
       // Listed last so it overrides the global Referrer-Policy for this path.
       { source: "/auth/confirm", headers: [{ key: "Referrer-Policy", value: "no-referrer" }] },
+      // Static service worker (task 017c). The proxy skips it (no nonce needed: it is a worker script,
+      // not a page). Revalidated on every update check so a new version reaches devices, and given its
+      // own strict CSP (it loads no other script and fetches nothing).
+      {
+        source: "/sw.js",
+        headers: [
+          { key: "Content-Type", value: "application/javascript; charset=utf-8" },
+          { key: "Cache-Control", value: "no-cache" },
+          { key: "Content-Security-Policy", value: "default-src 'self'; script-src 'self'; object-src 'none'" },
+        ],
+      },
     ];
   },
   turbopack: {

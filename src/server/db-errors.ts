@@ -39,6 +39,8 @@ const P0001_MESSAGES: Record<string, (detail: Record<string, string>) => string>
   legal_requires_expiry: () => "Escribe la fecha de vencimiento que aparece en el documento.",
   service_record_voided: () => "Ese servicio ya fue anulado.",
   service_record_immutable: () => "Los servicios no se editan: anúlalo y regístralo de nuevo.",
+  push_subscription_limit_reached: (d) =>
+    `Ya tienes avisos activados en ${d.limit ?? "10"} dispositivos. Desactiva uno para activar este.`,
 };
 
 /** Parses trigger details like "limit=1" or "previous_km=45000". */
